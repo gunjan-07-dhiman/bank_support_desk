@@ -169,3 +169,17 @@ def test_labels_endpoint_lists_all_77_types(client):
     labels = client.get("/api/labels").json()
     assert len(labels) == 77
     assert "card_arrival" in labels
+
+
+def test_llm_failure_gives_a_clean_error_without_aws_details(client, drafter):
+    def broken(system, prompt):
+        raise RuntimeError("AccessDenied: arn:aws:iam::123456789012:role/bank-desk-lambda-role")
+
+    drafter.complete = broken
+    msg = make_message(client)
+
+    response = client.post(f"/api/messages/{msg['id']}/draft")
+
+    assert response.status_code == 502
+    assert "123456789012" not in response.text  # account details stay in the server log
+    assert "try again" in response.json()["detail"].lower()
