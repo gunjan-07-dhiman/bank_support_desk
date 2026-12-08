@@ -221,3 +221,13 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- Bank Support Desk ---
+node_modules/
+dist/
+*.onnx
+model/artifacts/
+model.tar.gz
+local.db
+.claude/settings.local.json
+.vercel

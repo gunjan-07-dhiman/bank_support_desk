@@ -1,0 +1,6 @@
+# Runtime packages for the backend (these go into the Lambda container).
+fastapi>=0.115
+mangum>=0.19
+sqlalchemy>=2.0
+psycopg[binary]>=3.2
+boto3>=1.35

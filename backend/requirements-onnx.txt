@@ -1,0 +1,5 @@
+# Only if you want to run the real model inside the backend (CLASSIFIER=onnx),
+# for example the course-stack fallback. Not needed for SageMaker.
+onnxruntime>=1.19
+tokenizers>=0.20
+numpy>=1.26
