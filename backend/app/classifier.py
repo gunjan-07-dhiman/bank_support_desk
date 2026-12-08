@@ -58,8 +58,15 @@ class SageMakerClassifier:
     def __init__(self, endpoint_name: str, region: str = "ap-south-1", client=None):
         if client is None:
             import boto3
+            from botocore.config import Config
 
-            client = boto3.client("sagemaker-runtime", region_name=region)
+            # A serverless endpoint waking up can take ~10-20 s; after 20 s we give up and
+            # the message goes to a person instead (see create_message in main.py).
+            client = boto3.client(
+                "sagemaker-runtime",
+                region_name=region,
+                config=Config(connect_timeout=3, read_timeout=20, retries={"total_max_attempts": 1}),
+            )
         self.client = client
         self.endpoint_name = endpoint_name
 

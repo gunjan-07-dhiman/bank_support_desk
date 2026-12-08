@@ -1,6 +1,7 @@
 # Runtime packages for the backend (these go into the Lambda container).
-fastapi>=0.115
-mangum>=0.19
-sqlalchemy>=2.0
-psycopg[binary]>=3.2
-boto3>=1.35
+# Pinned to the versions the tests passed with, so a deploy gets the same code we tested.
+fastapi==0.165.2
+mangum==0.22.0
+sqlalchemy==2.1.10
+psycopg[binary]==3.3.10
+boto3==1.44.20

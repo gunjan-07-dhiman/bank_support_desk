@@ -6,6 +6,7 @@ The same code runs on SQLite (laptop, tests) and PostgreSQL (Amazon RDS).
 from datetime import datetime, timezone
 
 from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, create_engine
+from sqlalchemy.exc import IntegrityError, ProgrammingError
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -72,5 +73,10 @@ def make_session_factory(database_url: str) -> sessionmaker:
     else:
         # Lambda keeps few connections open; pre_ping drops ones RDS has closed.
         engine = create_engine(database_url, pool_size=2, max_overflow=2, pool_pre_ping=True)
-    Base.metadata.create_all(engine)
+    try:
+        Base.metadata.create_all(engine)
+    except (IntegrityError, ProgrammingError):
+        # Two Lambdas starting at once on an empty database both try to create the
+        # tables; the loser lands here and simply checks again.
+        Base.metadata.create_all(engine)
     return sessionmaker(bind=engine, expire_on_commit=False)

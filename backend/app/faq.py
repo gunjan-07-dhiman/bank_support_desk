@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .db import FaqEntry
@@ -29,7 +30,10 @@ def seed_faq(session: Session) -> None:
         row.question = item["question"]
         row.answer = item["answer"]
         session.add(row)
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()  # another Lambda seeded the same rows at the same moment
 
 
 def faq_from_db(session: Session) -> list[dict]:

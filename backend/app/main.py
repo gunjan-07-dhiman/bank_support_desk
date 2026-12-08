@@ -11,21 +11,24 @@ POST   /api/messages/{id}/reply        agent sends the edited reply → status "
 GET    /api/stats/daily                messages per type per day (stretch page)
 """
 
+import logging
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, StringConstraints, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .classifier import Classifier, build_classifier
+from .classifier import Classifier, Prediction, build_classifier
 from .config import Settings, get_settings
 from .db import Message, Reply, make_session_factory, utcnow
 from .drafter import Drafter, build_draft_prompt, build_drafter, cached_complete
 from .faq import entries_for_label, faq_from_db, seed_faq
-from .labels import LABEL_SET, LABELS
+from .labels import LABEL_SET, LABELS, UNCLASSIFIED
+
+logger = logging.getLogger("bankdesk")  # on Lambda these lines land in CloudWatch
 
 CleanText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
 
@@ -144,7 +147,12 @@ def create_app(
 
     @app.post("/api/messages", status_code=201)
     def create_message(body: MessageIn, request: Request, session: SessionDep) -> MessageOut:
-        prediction = request.app.state.classifier.predict(body.text)
+        try:
+            prediction = request.app.state.classifier.predict(body.text)
+        except Exception:
+            # Model endpoint down or still waking up: keep the message and let a person sort it.
+            logger.exception("classifier failed; message saved as %s", UNCLASSIFIED)
+            prediction = Prediction(label=UNCLASSIFIED, confidence=0.0)
         message = Message(
             text=body.text,
             predicted_label=prediction.label,
@@ -158,7 +166,9 @@ def create_app(
 
     @app.get("/api/messages")
     def list_messages(
-        session: SessionDep, status: Literal["open", "replied"] | None = None, limit: int = 200
+        session: SessionDep,
+        status: Literal["open", "replied"] | None = None,
+        limit: Annotated[int, Query(ge=1, le=500)] = 200,
     ) -> list[MessageOut]:
         query = select(Message).order_by(Message.created_at.desc(), Message.id.desc()).limit(limit)
         if status:

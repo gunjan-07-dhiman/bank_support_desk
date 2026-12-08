@@ -90,3 +90,8 @@ def pretty(label: str) -> str:
     """card_not_working -> Card not working"""
     text = label.replace("_", " ").replace("?", "").strip()
     return text[:1].upper() + text[1:].lower()
+
+
+# Not a Banking77 type: stored when the model could not be reached, so the message
+# is kept and a person picks the type (it is always flagged "needs review").
+UNCLASSIFIED = "unclassified"
