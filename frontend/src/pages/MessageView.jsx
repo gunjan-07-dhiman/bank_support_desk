@@ -50,7 +50,7 @@ export default function MessageView() {
   const changeLabel = (label) =>
     run('label', async () => {
       await api.correctLabel(id, label)
-      await load()
+      setMessage(await api.getMessage(id)) // refresh the type and FAQ, keep what the agent has typed
       setNote('Query type updated. Draft again to use the FAQ for the new type.')
     })
 
@@ -65,6 +65,7 @@ export default function MessageView() {
   if (!message) return <p className="muted">Loading…</p>
 
   const replied = message.status === 'replied'
+  const unclassified = !labels.includes(message.predicted_label) && labels.length > 0
 
   return (
     <section className="detail">
@@ -84,12 +85,19 @@ export default function MessageView() {
             <span className="muted small"> · model confidence {Math.round(message.confidence * 100)}%</span>
           </div>
           {message.needs_review && !replied && (
-            <p className="warning">The model is unsure about this one. Please check the query type.</p>
+            <p className="warning">
+              {unclassified
+                ? 'The model could not be reached, so this message was not sorted. Please choose the query type.'
+                : 'The model is unsure about this one. Please check the query type.'}
+            </p>
           )}
           {!replied && labels.length > 0 && (
             <label className="relabel">
               Change type:{' '}
               <select value={message.predicted_label} onChange={(e) => changeLabel(e.target.value)} disabled={!!busy}>
+                {unclassified && (
+                  <option value={message.predicted_label} disabled>Choose a type…</option>
+                )}
                 {labels.map((l) => (
                   <option key={l} value={l}>{pretty(l)}</option>
                 ))}

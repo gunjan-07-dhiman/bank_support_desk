@@ -19,6 +19,7 @@ export default function Stats() {
   return (
     <section>
       <h2>Messages per type per day</h2>
+      <p className="muted small">Days are counted in UTC (India time minus 5½ hours).</p>
       {error && <p className="error">{error}</p>}
       {rows.length === 0 && !error && <p className="muted">No messages yet.</p>}
 
