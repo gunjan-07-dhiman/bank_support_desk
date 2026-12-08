@@ -36,6 +36,20 @@ def test_unsure_message_is_flagged_for_a_person(client, classifier):
     assert msg["needs_review"] is True
 
 
+def test_message_is_kept_for_a_person_when_the_model_is_down(client, classifier):
+    classifier.error = TimeoutError("SageMaker endpoint did not answer")
+
+    msg = make_message(client)
+
+    assert msg["predicted_label"] == "unclassified"
+    assert msg["confidence"] == 0.0
+    assert msg["needs_review"] is True
+    assert msg["status"] == "open"
+    # The agent then picks the type by hand.
+    fixed = client.patch(f"/api/messages/{msg['id']}", json={"label": "card_arrival"}).json()
+    assert fixed["predicted_label"] == "card_arrival"
+
+
 def test_empty_message_is_rejected(client):
     assert client.post("/api/messages", json={"text": "   "}).status_code == 422
 
@@ -52,6 +66,12 @@ def test_inbox_lists_newest_first_and_filters_by_status(client):
     assert all_ids == [second["id"], first["id"]]
     assert open_ids == [second["id"]]
     assert replied_ids == [first["id"]]
+
+
+def test_inbox_limit_must_be_sensible(client):
+    assert client.get("/api/messages?limit=0").status_code == 422
+    assert client.get("/api/messages?limit=1000").status_code == 422
+    assert client.get("/api/messages?limit=10").status_code == 200
 
 
 def test_agent_can_correct_the_label(client, classifier):

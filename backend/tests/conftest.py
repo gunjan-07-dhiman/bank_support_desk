@@ -20,8 +20,11 @@ class StubClassifier:
     def __init__(self):
         self.label = "card_arrival"
         self.confidence = 0.95
+        self.error = None  # set to an exception to act like a broken endpoint
 
     def predict(self, text: str) -> Prediction:
+        if self.error:
+            raise self.error
         return Prediction(label=self.label, confidence=self.confidence)
 
 

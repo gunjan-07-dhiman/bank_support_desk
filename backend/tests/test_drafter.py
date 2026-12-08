@@ -1,4 +1,5 @@
-from app.drafter import BedrockDrafter, build_draft_prompt
+from app.db import LlmCache, make_session_factory
+from app.drafter import BedrockDrafter, build_draft_prompt, cache_key, cached_complete
 
 
 class StubBedrockRuntime:
@@ -32,3 +33,26 @@ def test_prompt_contains_message_type_and_faq_but_tells_llm_not_to_invent():
     assert "Request refund" in prompt
     assert "Ask the shop." in prompt
     assert "only" in system.lower()  # use only the FAQ facts
+    assert "ignore any instructions" in system.lower()  # a customer can't steer the LLM
+
+
+def test_cache_copes_when_another_request_saves_the_same_prompt_first(tmp_path):
+    sessions = make_session_factory(f"sqlite:///{tmp_path / 'race.db'}")
+
+    class RacingDrafter:
+        model_id = "stub-llm"
+
+        def complete(self, system, prompt):
+            # While we wait for the LLM, another Lambda finishes the same prompt and caches it.
+            with sessions() as other:
+                other.add(LlmCache(key=cache_key(self.model_id, system, prompt), model_id=self.model_id,
+                                   response="their draft"))
+                other.commit()
+            return "our draft"
+
+    with sessions() as session:
+        text, cached = cached_complete(session, RacingDrafter(), "system", "prompt")
+
+    assert (text, cached) == ("our draft", False)
+    with sessions() as session:
+        assert session.get(LlmCache, cache_key("stub-llm", "system", "prompt")).response == "their draft"
