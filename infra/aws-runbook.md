@@ -54,16 +54,17 @@ request it. Write the working model ID and region below; they become `BEDROCK_MO
 ## 2. S3 bucket for the model  `[ ]`  (Prayas)
 
 ```bash
-aws s3 mb s3://bank-desk-models-YOURNAME --region ap-south-1
+aws s3 mb s3://sagemaker-bank-desk-YOURNAME --region ap-south-1
 ```
 
-Bucket names are global, so add something unique. Keep "Block all public access" on (the default).
+Bucket names are global, so add something unique. Keep the word `sagemaker` in the name: the standard
+SageMaker role may only read buckets with that word in their name. Keep "Block all public access" on (the default).
 
 ## 3. IAM roles  `[ ]`  (Rahul)
 
 **SageMaker role** (console → IAM → Roles → Create role → AWS service → SageMaker):
-- Name `bank-desk-sagemaker-role`. Attach `AmazonSageMakerFullAccess` (it can read buckets whose name contains "sagemaker";
-  ours does not, so also attach an inline policy allowing `s3:GetObject` on `arn:aws:s3:::bank-desk-models-YOURNAME/*`).
+- Name `bank-desk-sagemaker-role`. Attach `AmazonSageMakerFullAccess`. It can read our bucket because the
+  bucket name contains "sagemaker" (step 2).
 
 **Lambda role** (Create role → AWS service → Lambda):
 - Name `bank-desk-lambda-role`. Attach `AWSLambdaVPCAccessExecutionRole` (logs to CloudWatch + VPC access).
@@ -79,12 +80,16 @@ or **always-on instance** (what the proposal describes; bills every hour).
 ```bash
 source backend/.venv/bin/activate
 pip install -r model/requirements-deploy.txt
-python model/deploy_endpoint.py --bucket bank-desk-models-YOURNAME \
+python model/deploy_endpoint.py --bucket sagemaker-bank-desk-YOURNAME \
   --role-arn arn:aws:iam::ACCOUNT_ID:role/bank-desk-sagemaker-role --serverless
 python model/test_endpoint.py
 ```
 
 Takes 5–10 minutes. `test_endpoint.py` should print sensible query types for five sample messages.
+
+**Before the demo (serverless only):** run `python model/test_endpoint.py` a minute or two before you present.
+A serverless endpoint that has been idle takes several seconds to wake up. If it is still waking when a message
+arrives, the app keeps the message, marks it "unclassified" and asks the agent to choose the type.
 
 ## 5. RDS PostgreSQL  `[ ]`  (Rahul) — bills by the hour
 
@@ -108,11 +113,13 @@ Bedrock and Secrets Manager.
 1. Create security group `bank-desk-lambda-sg` (no inbound rules).
 2. Edit `bank-desk-rds-sg`: inbound PostgreSQL 5432 from `bank-desk-lambda-sg`.
 3. Choose **one**:
-   - **A. VPC endpoints** (cheaper; only if the Bedrock model from step 1 is in Mumbai): VPC → Endpoints →
+   - **A. VPC endpoints** (cheaper; works if the model ID from step 1 answered with `--region ap-south-1`,
+     whether it is a Mumbai model or an `apac.` inference profile): VPC → Endpoints →
      create *Interface* endpoints for `com.amazonaws.ap-south-1.sagemaker.runtime`,
      `com.amazonaws.ap-south-1.bedrock-runtime` and `com.amazonaws.ap-south-1.secretsmanager`, in the default VPC
      subnets, with a security group allowing HTTPS 443 from `bank-desk-lambda-sg`. Private DNS on.
-   - **B. NAT gateway** (the proposal's design; needed if Bedrock is in another region): needs private subnets with
+   - **B. NAT gateway** (the proposal's design; needed only if Bedrock must be called in a region other than
+     Mumbai, i.e. `BEDROCK_REGION` is not `ap-south-1`): needs private subnets with
      a route to a NAT gateway in a public subnet. Ask for help before doing this one; it is the fiddliest step.
 
 ## 7. Lambda  `[ ]`  (Rahul)
@@ -124,7 +131,7 @@ bash infra/deploy_backend.sh
 ```
 
 Then console → Lambda → Create function → **Container image** → pick `bank-desk-api:latest`:
-- Name `bank-desk-api` · Architecture x86_64 · Execution role `bank-desk-lambda-role`
+- Name `bank-desk-api` · Architecture **x86_64** (not arm64: the image is built for x86_64) · Execution role `bank-desk-lambda-role`
 - Configuration → General: memory **1024 MB**, timeout **30 s** (Bedrock drafts can take several seconds)
 - Configuration → VPC: default VPC, its subnets, security group `bank-desk-lambda-sg`
 - Configuration → Environment variables:
@@ -154,6 +161,10 @@ curl https://XXXX.execute-api.ap-south-1.amazonaws.com/api/health
 ```
 
 It should say `"classifier":"sagemaker"` and show the Bedrock model ID.
+
+**Protect the budget.** The API has no login, so anyone with the URL could trigger paid Bedrock calls.
+In the API's page: Protect → Throttling → set the default route to **rate 5** requests per second and **burst 10**.
+Share the URL only with the team and the instructor.
 
 ## 9. Vercel  `[ ]`  (Rahul)
 

@@ -65,6 +65,20 @@ Open http://localhost:5173. The frontend calls http://localhost:8000 by default.
 To use the real model or LLM, set the variables in `backend/.env.example`
 (`CLASSIFIER=sagemaker`, `DRAFTER=bedrock`, and so on).
 
+## Tests
+
+```bash
+cd backend && source .venv/bin/activate
+pytest                                  # backend: API, FAQ, settings, SageMaker and Bedrock clients
+cd .. && python -m pytest eval/tests    # evaluation: scoring and test-set handling
+cd frontend && npm run build            # frontend compiles
+```
+
+GitHub runs all three on every pull request (`.github/workflows/ci.yml`).
+
+If the model endpoint cannot be reached, a new message is still saved: it is marked "unclassified"
+and flagged for a person to choose the type.
+
 ## Going to AWS
 
 Follow [infra/aws-runbook.md](infra/aws-runbook.md) step by step. Each AWS step says

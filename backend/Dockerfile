@@ -1,5 +1,6 @@
 # Lambda container image for the FastAPI backend.
 # Build on an Apple-silicon Mac with:  docker build --platform linux/amd64 -t bank-desk-api .
+# Keep it x86_64 (amd64): the pinned database driver has no arm64 build for this base image.
 FROM public.ecr.aws/lambda/python:3.11
 
 COPY requirements.txt ${LAMBDA_TASK_ROOT}/

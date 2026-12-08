@@ -87,13 +87,13 @@
     "group": "receiving_money",
     "labels": ["receiving_money", "transfer_into_account", "balance_not_updated_after_bank_transfer", "balance_not_updated_after_cheque_or_cash_deposit"],
     "question": "How do I receive money, and why has my balance not updated?",
-    "answer": "Share the account number and sort code shown under Accounts > Account details. Incoming transfers usually appear within 2 hours, but can take up to 1 working day depending on the sender's bank. Cheque and cash deposits can take up to 3 working days to show. If it has been longer, ask the sender for the transfer reference and send it to us."
+    "answer": "Share the account number and IFSC code shown under Accounts > Account details. Incoming transfers usually appear within 2 hours, but can take up to 1 working day depending on the sender's bank. Cheque and cash deposits can take up to 3 working days to show. If it has been longer, ask the sender for the transfer reference and send it to us."
   },
   {
     "group": "identity_checks",
     "labels": ["verify_my_identity", "why_verify_identity", "unable_to_verify_identity", "verify_source_of_funds"],
     "question": "Why do I need to verify my identity, and what if it does not work?",
-    "answer": "The law requires us to confirm who our customers are and, sometimes, where money comes from. Verify in the app under Profile > Verify identity using a valid photo ID and a selfie. Make sure the photo is clear, not cropped and the ID is not expired. If verification keeps failing, reply and an agent will check it by hand."
+    "answer": "Know Your Customer (KYC) rules require us to confirm who our customers are and, sometimes, where money comes from. Verify in the app under Profile > Verify identity using a valid photo ID and a selfie. Make sure the photo is clear, not cropped and the ID is not expired. If verification keeps failing, reply and an agent will check it by hand."
   },
   {
     "group": "account_details",

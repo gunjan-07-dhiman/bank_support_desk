@@ -8,7 +8,7 @@ AWS STEP: this creates billable resources. Run it only when the runbook says so
 Usage:
     pip install -r model/requirements-deploy.txt
     python model/deploy_endpoint.py \
-        --bucket bank-desk-models-<yourname> \
+        --bucket sagemaker-bank-desk-<yourname> \
         --role-arn arn:aws:iam::<account>:role/bank-desk-sagemaker-role \
         [--serverless]          # cheaper for the demo: scales to zero, slower first call
         [--instance-type ml.m5.large]
