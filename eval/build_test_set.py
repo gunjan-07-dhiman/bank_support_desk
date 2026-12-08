@@ -3,6 +3,7 @@ TEST split (never used for training).
 
     python eval/build_test_set.py
     python eval/build_test_set.py --source path/to/test.csv   # use a downloaded copy
+The file is already in the repo; the script refuses to overwrite it unless you pass --force.
 
 Then a person checks every row by hand (Gunjan): read the text, decide whether
 the label is right, and fill in the columns:
@@ -29,7 +30,10 @@ SEED = 42
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--source", help="local copy of Banking77 test.csv (default: download)")
+    parser.add_argument("--force", action="store_true", help="overwrite an existing test set")
     args = parser.parse_args()
+    if OUT.exists() and not args.force:
+        raise SystemExit(f"{OUT} already exists and may hold hand-checked rows. Use --force to overwrite it.")
     if args.source:
         raw = Path(args.source).read_text(encoding="utf-8")
     else:

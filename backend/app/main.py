@@ -203,7 +203,11 @@ def create_app(
         try:
             text, cached = cached_complete(session, request.app.state.drafter, system, prompt)
         except Exception as exc:  # Bedrock down, throttled or not allowed
-            raise HTTPException(status_code=502, detail=f"LLM draft failed: {exc}") from exc
+            # The real error (it can contain account IDs and ARNs) goes to the log, not the browser.
+            logger.exception("LLM draft failed for message %s", message_id)
+            raise HTTPException(
+                status_code=502, detail="The reply draft could not be written. Please try again, or write the reply yourself."
+            ) from exc
         reply = message.reply or Reply(message_id=message.id)
         reply.draft_text = text
         session.add(reply)
