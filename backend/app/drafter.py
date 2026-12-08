@@ -1,0 +1,89 @@
+"""Reply drafts from an LLM on Amazon Bedrock, with a database cache.
+
+DRAFTER=fake  writes a template reply from the FAQ (no LLM, no AWS)
+DRAFTER=bedrock  calls Bedrock's Converse API through the Lambda's IAM role,
+                 so there is no API key anywhere in the code.
+"""
+
+import hashlib
+from typing import Protocol
+
+from sqlalchemy.orm import Session
+
+from .db import LlmCache
+from .labels import pretty
+
+SYSTEM_PROMPT = (
+    "You are a polite, careful customer-support agent at Sample Bank. "
+    "Write a short reply (under 120 words) to the customer's message. "
+    "Use only the facts in the FAQ entries provided. If they do not answer the question, "
+    "say a colleague will look into it; never invent fees, dates, limits or policies. "
+    "Never ask for a full card number, PIN, password or one-time code. "
+    "Do not add a subject line. Sign off as 'Sample Bank Support'."
+)
+
+
+class Drafter(Protocol):
+    model_id: str
+
+    def complete(self, system: str, prompt: str) -> str: ...
+
+
+class FakeDrafter:
+    """No LLM: stitches the FAQ answer into a reply so the screens can be built."""
+
+    model_id = "fake-template"
+
+    def complete(self, system: str, prompt: str) -> str:
+        answer = prompt.split("Answer: ", 1)[1].split("\n", 1)[0] if "Answer: " in prompt else (
+            "A colleague will look into this and get back to you shortly."
+        )
+        return f"Hello,\n\nThank you for getting in touch. {answer}\n\nSample Bank Support"
+
+
+class BedrockDrafter:
+    def __init__(self, model_id: str, region: str = "ap-south-1", client=None):
+        if client is None:
+            import boto3
+
+            client = boto3.client("bedrock-runtime", region_name=region)
+        self.client = client
+        self.model_id = model_id
+
+    def complete(self, system: str, prompt: str) -> str:
+        response = self.client.converse(
+            modelId=self.model_id,
+            system=[{"text": system}],
+            messages=[{"role": "user", "content": [{"text": prompt}]}],
+            inferenceConfig={"maxTokens": 400, "temperature": 0.2},
+        )
+        return response["output"]["message"]["content"][0]["text"].strip()
+
+
+def build_draft_prompt(message_text: str, label: str, faq_entries: list[dict]) -> tuple[str, str]:
+    faq_text = "\n\n".join(f"Question: {e['question']}\nAnswer: {e['answer']}" for e in faq_entries)
+    prompt = (
+        f"Query type: {pretty(label)}\n\n"
+        f"FAQ entries for this type:\n{faq_text or '(none)'}\n\n"
+        f"Customer message:\n\"\"\"\n{message_text}\n\"\"\"\n\n"
+        "Write the reply now."
+    )
+    return SYSTEM_PROMPT, prompt
+
+
+def cached_complete(session: Session, drafter: Drafter, system: str, prompt: str) -> tuple[str, bool]:
+    """Ask the LLM unless the exact same prompt was answered before. Returns (text, was_cached)."""
+    key = hashlib.sha256(f"{drafter.model_id}\n{system}\n{prompt}".encode()).hexdigest()
+    hit = session.get(LlmCache, key)
+    if hit:
+        return hit.response, True
+    text = drafter.complete(system, prompt)
+    session.add(LlmCache(key=key, model_id=drafter.model_id, response=text))
+    session.commit()
+    return text, False
+
+
+def build_drafter(settings) -> Drafter:
+    if settings.drafter == "bedrock":
+        return BedrockDrafter(settings.bedrock_model_id, settings.bedrock_region)
+    return FakeDrafter()

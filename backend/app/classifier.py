@@ -1,0 +1,120 @@
+"""Sorting a message into one of the 77 query types.
+
+Three interchangeable classifiers, chosen with the CLASSIFIER setting:
+  fake       keyword rules, for building screens before the model exists
+  sagemaker  the fine-tuned DistilBERT on the SageMaker endpoint (option C)
+  onnx       the same model file run inside the backend (course-stack fallback)
+"""
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Protocol
+
+
+@dataclass
+class Prediction:
+    label: str
+    confidence: float
+
+
+class Classifier(Protocol):
+    name: str
+
+    def predict(self, text: str) -> Prediction: ...
+
+
+class FakeClassifier:
+    """Not a model. Gives the screens something sensible before BERT is deployed."""
+
+    name = "fake"
+    RULES = [
+        (("lost", "stolen"), "lost_or_stolen_card"),
+        (("arrive", "delivery", "hasn't come", "not received my card"), "card_arrival"),
+        (("pin",), "change_pin"),
+        (("refund",), "request_refund"),
+        (("transfer", "sent money"), "failed_transfer"),
+        (("top up", "top-up", "topup"), "top_up_failed"),
+        (("identity", "verify"), "verify_my_identity"),
+        (("declined",), "declined_card_payment"),
+        (("exchange", "rate"), "exchange_rate"),
+        (("fee", "charged"), "card_payment_fee_charged"),
+    ]
+
+    def predict(self, text: str) -> Prediction:
+        lowered = text.lower()
+        for words, label in self.RULES:
+            if any(w in lowered for w in words):
+                return Prediction(label=label, confidence=0.8)
+        return Prediction(label="card_not_working", confidence=0.3)
+
+
+class SageMakerClassifier:
+    """Calls the SageMaker endpoint. Expects {"label": ..., "score": ...} back
+    (see model/sagemaker/code/inference.py)."""
+
+    name = "sagemaker"
+
+    def __init__(self, endpoint_name: str, region: str = "ap-south-1", client=None):
+        if client is None:
+            import boto3
+
+            client = boto3.client("sagemaker-runtime", region_name=region)
+        self.client = client
+        self.endpoint_name = endpoint_name
+
+    def predict(self, text: str) -> Prediction:
+        response = self.client.invoke_endpoint(
+            EndpointName=self.endpoint_name,
+            ContentType="application/json",
+            Accept="application/json",
+            Body=json.dumps({"inputs": text}),
+        )
+        result = json.loads(response["Body"].read())
+        return Prediction(label=result["label"], confidence=float(result["score"]))
+
+
+class OnnxClassifier:
+    """Runs the 8-bit ONNX model in-process. Needs requirements-onnx.txt.
+
+    The folder must hold model.onnx, tokenizer.json and labels.json, exactly as
+    the training notebook writes them.
+    """
+
+    name = "onnx"
+
+    def __init__(self, model_dir: str, max_length: int = 64):
+        import numpy as np
+        import onnxruntime as ort
+        from tokenizers import Tokenizer
+
+        folder = Path(model_dir)
+        self.np = np
+        self.session = ort.InferenceSession(str(folder / "model.onnx"), providers=["CPUExecutionProvider"])
+        self.tokenizer = Tokenizer.from_file(str(folder / "tokenizer.json"))
+        self.tokenizer.enable_truncation(max_length=max_length)
+        self.tokenizer.no_padding()
+        self.labels = json.loads((folder / "labels.json").read_text())
+        self.input_names = {i.name for i in self.session.get_inputs()}
+
+    def predict(self, text: str) -> Prediction:
+        np = self.np
+        enc = self.tokenizer.encode(text)
+        feeds = {
+            "input_ids": np.array([enc.ids], dtype=np.int64),
+            "attention_mask": np.array([enc.attention_mask], dtype=np.int64),
+        }
+        feeds = {k: v for k, v in feeds.items() if k in self.input_names}
+        logits = self.session.run(None, feeds)[0][0]
+        probs = np.exp(logits - logits.max())
+        probs /= probs.sum()
+        best = int(probs.argmax())
+        return Prediction(label=self.labels[best], confidence=float(probs[best]))
+
+
+def build_classifier(settings) -> Classifier:
+    if settings.classifier == "sagemaker":
+        return SageMakerClassifier(settings.sagemaker_endpoint, settings.aws_region)
+    if settings.classifier == "onnx":
+        return OnnxClassifier(settings.onnx_model_dir)
+    return FakeClassifier()
