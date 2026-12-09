@@ -6,6 +6,6 @@ clients and the FAQ are reused across requests.
 
 from mangum import Mangum
 
-from app.main import create_app
+from app.api import create_app
 
 handler = Mangum(create_app(), lifespan="off")
