@@ -6,34 +6,33 @@ drafts a reply from the bank's FAQ. A support agent edits and approves every rep
 
 All messages in this project are made up. Never paste real customer data.
 
-## Architecture (option C)
+## Architecture (minimal AWS)
 
 ```
 Agent's browser
    │
    ▼
-Vercel ── React (Vite) screens            frontend/
+Vercel ── React (Vite) screens                         frontend/
    │  HTTPS
    ▼
-API Gateway (HTTP API)
-   │
-   ▼
-AWS Lambda ── FastAPI backend             backend/
-   ├──► SageMaker endpoint: DistilBERT (ONNX, 8-bit)    model/
-   ├──► Amazon Bedrock: reply drafts (Llama)
-   └──► Amazon RDS PostgreSQL: messages, replies, FAQ, LLM cache
-IAM roles · Secrets Manager (DB password) · CloudWatch logs · S3 (model file)
+Vercel ── FastAPI backend + DistilBERT (ONNX, 8-bit)   backend/
+   ├──► Neon Postgres: messages, replies, FAQ, LLM cache
+   ├──► Hugging Face Hub: the model files              model/
+   └──► Amazon Bedrock: reply drafts (Llama 3.3 70B), the only AWS service
 ```
+
+Everything except Bedrock runs on free plans. The full-AWS design (Lambda, SageMaker, RDS) is kept in
+[infra/aws-runbook.md](infra/aws-runbook.md) for reference; we don't deploy it.
 
 ## Folders
 
 | Folder | What is in it | Owner |
 |---|---|---|
-| `backend/` | FastAPI app, database tables, SageMaker and Bedrock clients, tests, Lambda Dockerfile | Rahul (Bedrock part: Gunjan) |
+| `backend/` | FastAPI app, database tables, the ONNX classifier, the Bedrock client, tests | Rahul (Bedrock part: Gunjan) |
 | `frontend/` | React screens: inbox, message view with reply editor, daily stats | Rahul |
-| `model/` | Colab notebook to fine-tune DistilBERT and export 8-bit ONNX; SageMaker inference code and deploy script | Prayas |
+| `model/` | Colab notebook: fine-tune DistilBERT, export 8-bit ONNX, upload to Hugging Face | Prayas |
 | `eval/` | The 154-message hand-checked test set and the BERT vs LLM evaluation | Gunjan |
-| `infra/` | AWS runbook (every AWS step, in order), IAM policy, deploy script | Rahul |
+| `infra/` | `deploy.md`: the deploy steps we follow; the IAM policy for the Bedrock key | Rahul |
 | `docs/` | The five process files (grilling, PRD, review), plus `CONTEXT.md` at the repo root | Gunjan |
 
 ## Run it on your laptop (no AWS needed)
@@ -49,7 +48,7 @@ python3.11 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements-dev.txt
 pytest
-uvicorn app.main:app --reload --port 8000
+uvicorn index:app --reload --port 8000
 ```
 
 Frontend (Terminal 2):
@@ -62,27 +61,27 @@ npm run dev
 
 Open http://localhost:5173. The frontend calls http://localhost:8000 by default.
 
-To use the real model or LLM, set the variables in `backend/.env.example`
-(`CLASSIFIER=sagemaker`, `DRAFTER=bedrock`, and so on).
+To use the real model or LLM, put the settings in `backend/.env` (`CLASSIFIER=onnx`, `DRAFTER=bedrock`, and so on):
+see [infra/deploy.md](infra/deploy.md), steps 2 and 4.
 
 ## Tests
 
 ```bash
 cd backend && source .venv/bin/activate
-pytest                                  # backend: API, FAQ, settings, SageMaker and Bedrock clients
+pytest                                  # backend: API, FAQ, settings, ONNX model loading, Bedrock client
 cd .. && python -m pytest eval/tests    # evaluation: scoring and test-set handling
 cd frontend && npm run build            # frontend compiles
 ```
 
 GitHub runs all three on every pull request (`.github/workflows/ci.yml`).
 
-If the model endpoint cannot be reached, a new message is still saved: it is marked "unclassified"
+If the model can't be loaded, a new message is still saved: it is marked "unclassified"
 and flagged for a person to choose the type.
 
-## Going to AWS
+## Deploying
 
-Follow [infra/aws-runbook.md](infra/aws-runbook.md) step by step. Each AWS step says
-who does it and what "done" looks like.
+Follow [infra/deploy.md](infra/deploy.md) step by step. It starts with what to ask the faculty for, and each
+step says who does it and what "done" looks like.
 
 ## How we will know it works
 
