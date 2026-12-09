@@ -28,14 +28,19 @@ def _load_dotenv() -> None:
 @dataclass(frozen=True)
 class Settings:
     database_url: str = "sqlite:///./local.db"
-    classifier: str = "fake"  # fake | sagemaker | onnx
-    sagemaker_endpoint: str = "bank-desk-bert"
+    classifier: str = "fake"  # onnx | fake | sagemaker
     onnx_model_dir: str = "../model/artifacts/onnx-int8"
+    model_repo: str = ""  # Hugging Face repo with the model files, e.g. yourname/bank-desk-distilbert-int8
+    hf_token: str = field(default="", repr=False)  # only for a private model repo
+    sagemaker_endpoint: str = "bank-desk-bert"
     confidence_threshold: float = 0.5
-    drafter: str = "fake"  # fake | bedrock
+    drafter: str = "fake"  # bedrock | fake
     aws_region: str = "ap-south-1"
-    bedrock_region: str = "ap-south-1"
-    bedrock_model_id: str = "meta.llama3-3-70b-instruct-v1:0"
+    # Llama 3.3 70B is offered only through the US cross-region profile, called from us-east-1.
+    bedrock_region: str = "us-east-1"
+    bedrock_model_id: str = "us.meta.llama3-3-70b-instruct-v1:0"
+    bedrock_access_key_id: str = ""
+    bedrock_secret_access_key: str = field(default="", repr=False)
     cors_origins: list[str] = field(default_factory=lambda: ["http://localhost:5173"])
 
 
@@ -76,6 +81,10 @@ def get_settings(environ: Mapping[str, str] | None = None, secrets_client=None) 
     database_url = env("DATABASE_URL") or ""
     if not database_url and env("DB_SECRET_ARN"):
         database_url = _database_url_from_secret(env, region, secrets_client)
+    if not database_url and env("VERCEL"):
+        raise RuntimeError(
+            "DATABASE_URL is not set. In this Vercel project open Storage, add Neon Postgres, then redeploy."
+        )
     for plain in ("postgres://", "postgresql://"):
         if database_url.startswith(plain):
             database_url = "postgresql+psycopg://" + database_url[len(plain):]
@@ -87,10 +96,14 @@ def get_settings(environ: Mapping[str, str] | None = None, secrets_client=None) 
         classifier=(env("CLASSIFIER") or "fake").lower(),
         sagemaker_endpoint=env("SAGEMAKER_ENDPOINT") or "bank-desk-bert",
         onnx_model_dir=env("ONNX_MODEL_DIR") or "../model/artifacts/onnx-int8",
+        model_repo=(env("MODEL_REPO") or "").strip(),
+        hf_token=env("HF_TOKEN") or "",
         confidence_threshold=float(env("CONFIDENCE_THRESHOLD") or 0.5),
         drafter=(env("DRAFTER") or "fake").lower(),
         aws_region=region,
-        bedrock_region=env("BEDROCK_REGION") or region,
-        bedrock_model_id=env("BEDROCK_MODEL_ID") or "meta.llama3-3-70b-instruct-v1:0",
+        bedrock_region=env("BEDROCK_REGION") or "us-east-1",
+        bedrock_model_id=env("BEDROCK_MODEL_ID") or "us.meta.llama3-3-70b-instruct-v1:0",
+        bedrock_access_key_id=(env("BEDROCK_ACCESS_KEY_ID") or "").strip(),
+        bedrock_secret_access_key=(env("BEDROCK_SECRET_ACCESS_KEY") or "").strip(),
         cors_origins=origins,
     )

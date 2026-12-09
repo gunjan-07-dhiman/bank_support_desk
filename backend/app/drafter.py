@@ -44,17 +44,23 @@ class FakeDrafter:
 
 
 class BedrockDrafter:
-    def __init__(self, model_id: str, region: str = "ap-south-1", client=None):
+    def __init__(self, model_id: str, region: str = "us-east-1", client=None,
+                 access_key_id: str = "", secret_access_key: str = ""):
         if client is None:
             import boto3
             from botocore.config import Config
 
-            # One attempt with a 25 s limit, so a slow answer becomes a clear error
-            # before API Gateway gives up at 30 s. The agent can click "Draft reply" again.
+            # On Vercel the key comes from BEDROCK_ACCESS_KEY_ID / BEDROCK_SECRET_ACCESS_KEY, passed
+            # here explicitly so it never mixes with the AWS_* variables Vercel or Neon set.
+            # Without them boto3 looks as usual (`aws configure` on a laptop, an IAM role on AWS).
+            keys = {"aws_access_key_id": access_key_id, "aws_secret_access_key": secret_access_key}
+            # One attempt with a 25 s limit, so a slow answer becomes a clear error message.
+            # The agent can click "Draft reply" again.
             client = boto3.client(
                 "bedrock-runtime",
                 region_name=region,
                 config=Config(connect_timeout=3, read_timeout=25, retries={"total_max_attempts": 1}),
+                **(keys if access_key_id and secret_access_key else {}),
             )
         self.client = client
         self.model_id = model_id
@@ -102,5 +108,7 @@ def cached_complete(session: Session, drafter: Drafter, system: str, prompt: str
 
 def build_drafter(settings) -> Drafter:
     if settings.drafter == "bedrock":
-        return BedrockDrafter(settings.bedrock_model_id, settings.bedrock_region)
+        return BedrockDrafter(settings.bedrock_model_id, settings.bedrock_region,
+                              access_key_id=settings.bedrock_access_key_id,
+                              secret_access_key=settings.bedrock_secret_access_key)
     return FakeDrafter()
