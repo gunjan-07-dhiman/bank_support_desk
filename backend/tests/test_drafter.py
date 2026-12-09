@@ -24,6 +24,21 @@ def test_bedrock_drafter_calls_converse_and_returns_text():
     assert req["messages"] == [{"role": "user", "content": [{"text": "Write a reply."}]}]
 
 
+def test_bedrock_key_from_settings_is_used_instead_of_the_environment(monkeypatch):
+    import boto3
+
+    made = []
+    monkeypatch.setattr(boto3, "client", lambda *args, **kwargs: made.append(kwargs) or StubBedrockRuntime())
+
+    BedrockDrafter("us.meta.llama3-3-70b-instruct-v1:0", region="us-east-1",
+                   access_key_id="AKIAEXAMPLE", secret_access_key="very-secret")
+    BedrockDrafter("us.meta.llama3-3-70b-instruct-v1:0", region="us-east-1")  # laptop: aws configure
+
+    assert made[0]["region_name"] == "us-east-1"
+    assert (made[0]["aws_access_key_id"], made[0]["aws_secret_access_key"]) == ("AKIAEXAMPLE", "very-secret")
+    assert "aws_access_key_id" not in made[1]
+
+
 def test_prompt_contains_message_type_and_faq_but_tells_llm_not_to_invent():
     faq = [{"group": "refunds", "question": "How do refunds work?", "answer": "Ask the shop."}]
 

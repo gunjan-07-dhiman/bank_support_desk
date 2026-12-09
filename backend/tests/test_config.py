@@ -2,6 +2,7 @@
 
 import json
 
+import pytest
 from sqlalchemy.engine import make_url
 
 from app.config import get_settings
@@ -24,9 +25,26 @@ def test_cors_origins_are_split_on_commas():
     assert s.cors_origins == ["https://bank-desk.vercel.app", "http://localhost:5173"]
 
 
-def test_bedrock_region_defaults_to_the_aws_region():
+def test_bedrock_defaults_to_llama_3_3_70b_in_us_east_1_whatever_the_aws_region():
+    # Llama 3.3 70B is offered only through the US profile; Vercel sets AWS_REGION by itself.
     s = get_settings(environ={"AWS_REGION": "ap-south-1", "DRAFTER": "Bedrock"})
-    assert (s.drafter, s.bedrock_region) == ("bedrock", "ap-south-1")
+    assert s.drafter == "bedrock"
+    assert (s.bedrock_region, s.bedrock_model_id) == ("us-east-1", "us.meta.llama3-3-70b-instruct-v1:0")
+
+
+def test_model_and_bedrock_key_settings_are_read_and_secrets_never_printed():
+    s = get_settings(environ={
+        "CLASSIFIER": "onnx", "MODEL_REPO": "someone/bank-desk-model", "HF_TOKEN": "hf_secret",
+        "BEDROCK_ACCESS_KEY_ID": "AKIAEXAMPLE", "BEDROCK_SECRET_ACCESS_KEY": "very-secret",
+    })
+    assert (s.classifier, s.model_repo, s.hf_token) == ("onnx", "someone/bank-desk-model", "hf_secret")
+    assert (s.bedrock_access_key_id, s.bedrock_secret_access_key) == ("AKIAEXAMPLE", "very-secret")
+    assert "very-secret" not in repr(s) and "hf_secret" not in repr(s)
+
+
+def test_on_vercel_a_missing_database_gives_a_clear_error():
+    with pytest.raises(RuntimeError, match="Neon"):
+        get_settings(environ={"VERCEL": "1"})
 
 
 class StubSecretsManager:
