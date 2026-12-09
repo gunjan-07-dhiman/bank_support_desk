@@ -1,7 +1,7 @@
 """BERT vs LLM on the same 154 hand-checked messages.
 
 Both models get exactly the same messages and the same 77 labels:
-  BERT  the fine-tuned DistilBERT (SageMaker endpoint, or the ONNX file locally)
+  BERT  the fine-tuned DistilBERT, 8-bit ONNX, run exactly as the backend runs it
   LLM   zero-shot on Bedrock: the prompt lists all 77 labels and asks for one
 
 Writes:
@@ -9,11 +9,11 @@ Writes:
   eval/data/predictions.csv  every message with both predictions
 
 Usage (from the repo root, with backend/.venv active):
-  python -m eval.evaluate --bert onnx --model-dir model/artifacts/onnx-int8 --llm none   # no AWS
-  python -m eval.evaluate --bert sagemaker --llm bedrock --limit 6                       # AWS STEP: trial run
-  python -m eval.evaluate --bert sagemaker --llm bedrock                                 # AWS STEP: all 154
+  python -m eval.evaluate --llm none              # BERT only, no AWS
+  python -m eval.evaluate --limit 6               # BERT + Bedrock on 6 messages: a cheap trial run
+  python -m eval.evaluate                         # BERT + Bedrock on all 154 (about 154 paid calls, a few US cents)
 
-AWS STEP: --bert sagemaker and --llm bedrock call billable AWS services (154 calls each).
+The Bedrock key and model come from backend/.env (BEDROCK_* settings), as in the app.
 """
 
 import argparse
@@ -27,6 +27,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT), str(ROOT / "backend")]  # so `eval` and the backend's `app` both import
 
+from app.config import get_settings  # noqa: E402
 from app.labels import LABELS, pretty  # noqa: E402
 
 from eval.scoring import normalize_llm_label, score  # noqa: E402
@@ -67,10 +68,14 @@ def timed(fn, text):
     return result, (time.perf_counter() - start) * 1000
 
 
-def run_bert(rows, kind: str, model_dir: str, endpoint: str):
+def run_bert(rows, kind: str, model_dir: str, endpoint: str, settings):
     from app.classifier import OnnxClassifier, SageMakerClassifier
 
-    clf = OnnxClassifier(model_dir) if kind == "onnx" else SageMakerClassifier(endpoint)
+    if kind == "onnx":  # the model folder, or else a download from MODEL_REPO on Hugging Face
+        clf = OnnxClassifier(model_dir, settings.model_repo, settings.hf_token)
+    else:
+        clf = SageMakerClassifier(endpoint)
+    clf.predict("warm-up")  # load the model first, so loading time is not counted as time per message
     preds, times = [], []
     for r in rows:
         pred, ms = timed(clf.predict, r["text"])
@@ -79,10 +84,12 @@ def run_bert(rows, kind: str, model_dir: str, endpoint: str):
     return preds, times
 
 
-def run_llm(rows, model_id: str, region: str, delay: float):
+def run_llm(rows, model_id: str, region: str, delay: float, settings):
     from app.drafter import BedrockDrafter
 
-    llm = BedrockDrafter(model_id=model_id, region=region)
+    llm = BedrockDrafter(model_id=model_id, region=region,
+                         access_key_id=settings.bedrock_access_key_id,
+                         secret_access_key=settings.bedrock_secret_access_key)
     preds, raw, times = [], [], []
     for i, r in enumerate(rows, 1):
         for attempt in range(3):
@@ -114,17 +121,18 @@ def main() -> None:
     parser.add_argument("--model-dir", default=str(ROOT / "model" / "artifacts" / "onnx-int8"))
     parser.add_argument("--endpoint", default="bank-desk-bert")
     parser.add_argument("--llm", choices=["bedrock", "none"], default="bedrock")
-    parser.add_argument("--llm-model", default="meta.llama3-3-70b-instruct-v1:0")
-    parser.add_argument("--llm-region", default="ap-south-1")
+    parser.add_argument("--llm-model", help="default: BEDROCK_MODEL_ID from backend/.env, else Llama 3.3 70B")
+    parser.add_argument("--llm-region", help="default: BEDROCK_REGION from backend/.env, else us-east-1")
     parser.add_argument("--delay", type=float, default=0.5, help="seconds between LLM calls")
     parser.add_argument("--limit", type=int, help="only the first N messages: a cheap trial run before all 154")
     args = parser.parse_args()
+    settings = get_settings()  # reads backend/.env, like the app does
 
     rows = load_test_set()[: args.limit]
     gold = [r["gold"] for r in rows]
 
     print(f"BERT ({args.bert}) on {len(rows)} messages…")
-    bert_pred, bert_ms = run_bert(rows, args.bert, args.model_dir, args.endpoint)
+    bert_pred, bert_ms = run_bert(rows, args.bert, args.model_dir, args.endpoint, settings)
     bert = score(gold, bert_pred, LABELS)
 
     lines = [
@@ -139,15 +147,19 @@ def main() -> None:
 
     llm_shown = llm_raw = [""] * len(rows)  # stays empty when --llm none
     if args.llm == "bedrock":
-        print(f"LLM ({args.llm_model}) zero-shot on {len(rows)} messages…")
-        llm_pred, llm_raw, llm_ms = run_llm(rows, args.llm_model, args.llm_region, args.delay)
+        model_id = args.llm_model or settings.bedrock_model_id
+        region = args.llm_region or settings.bedrock_region
+        print(f"LLM ({model_id}) zero-shot on {len(rows)} messages…")
+        llm_pred, llm_raw, llm_ms = run_llm(rows, model_id, region, args.delay, settings)
         llm = score(gold, llm_pred, LABELS)
-        lines.append(row(f"{args.llm_model}, zero-shot (Bedrock)", llm, llm_ms))
+        lines.append(row(f"{model_id}, zero-shot (Bedrock)", llm, llm_ms))
         llm_shown = [p or "INVALID" for p in llm_pred]
 
     lines += [
         "",
-        "Time for BERT on SageMaker and for the LLM includes the network round trip.",
+        ("BERT ran on this computer (time measured after the model loaded); "
+         "the LLM time includes the round trip to AWS.") if args.bert == "onnx"
+        else "Both times include the network round trip to AWS.",
         "Macro F1 averages the F1 of all 77 types equally; with 2 messages per type it is noisy.",
         "",
         "**What goes in production:** _write one sentence here after reading the table._",
