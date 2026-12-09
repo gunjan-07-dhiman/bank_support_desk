@@ -8,11 +8,15 @@ on:
 jobs:
   python-tests:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        # 3.11 on our laptops, 3.12 on Vercel
+        python-version: ["3.11", "3.12"]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
-          python-version: "3.11"
+          python-version: ${{ matrix.python-version }}
       - run: pip install -r backend/requirements-dev.txt
       - name: Backend tests
         working-directory: backend
