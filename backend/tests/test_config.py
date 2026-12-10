@@ -25,12 +25,13 @@ def test_cors_origins_are_split_on_commas():
     assert s.cors_origins == ["https://bank-desk.vercel.app", "http://localhost:5173"]
 
 
-def test_bedrock_defaults_to_llama_3_70b_inside_mumbai_whatever_the_aws_region():
-    # Llama 3 70B runs in-Region in Mumbai, so requests never leave ap-south-1.
+def test_bedrock_defaults_to_gpt_oss_120b_inside_mumbai_whatever_the_aws_region():
+    # gpt-oss-120b runs in-Region in Mumbai, so requests never leave ap-south-1. It is also on the
+    # faculty's list of allowed models (tapmi-guardrails), unlike Llama and Mistral.
     # Vercel sets AWS_REGION by itself; it must not change where Bedrock is called.
     s = get_settings(environ={"AWS_REGION": "us-east-1", "DRAFTER": "Bedrock"})
     assert s.drafter == "bedrock"
-    assert (s.bedrock_region, s.bedrock_model_id) == ("ap-south-1", "meta.llama3-70b-instruct-v1:0")
+    assert (s.bedrock_region, s.bedrock_model_id) == ("ap-south-1", "openai.gpt-oss-120b-1:0")
     assert (Settings().bedrock_region, Settings().bedrock_model_id) == (s.bedrock_region, s.bedrock_model_id)
 
 

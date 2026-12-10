@@ -13,15 +13,53 @@ class StubBedrockRuntime:
 
 def test_bedrock_drafter_calls_converse_and_returns_text():
     runtime = StubBedrockRuntime()
-    drafter = BedrockDrafter(model_id="meta.llama3-70b-instruct-v1:0", client=runtime)
+    drafter = BedrockDrafter(model_id="openai.gpt-oss-120b-1:0", client=runtime)
 
     text = drafter.complete("You are a bank agent.", "Write a reply.")
 
     assert text == "Hello, thanks for writing."
     req = runtime.requests[0]
-    assert req["modelId"] == "meta.llama3-70b-instruct-v1:0"
+    assert req["modelId"] == "openai.gpt-oss-120b-1:0"
     assert req["system"] == [{"text": "You are a bank agent."}]
     assert req["messages"] == [{"role": "user", "content": [{"text": "Write a reply."}]}]
+    # gpt-oss reasons before it answers, and the reasoning counts towards maxTokens.
+    assert req["inferenceConfig"]["maxTokens"] >= 1500
+
+
+class ReasoningBedrockRuntime:
+    """Answers like gpt-oss through Converse: a reasoning block first, then the reply."""
+
+    def __init__(self, content):
+        self.content = content
+
+    def converse(self, **kwargs):
+        return {"output": {"message": {"content": self.content}}, "stopReason": "end_turn"}
+
+
+def test_reasoning_blocks_are_left_out_of_the_reply():
+    runtime = ReasoningBedrockRuntime([
+        {"reasoningContent": {"reasoningText": {"text": "The customer lost a card. Be brief."}}},
+        {"text": "We have blocked your card. A new one is on its way."},
+    ])
+
+    text = BedrockDrafter("openai.gpt-oss-120b-1:0", client=runtime).complete("system", "prompt")
+
+    assert text == "We have blocked your card. A new one is on its way."
+
+
+def test_reasoning_written_inside_the_text_is_removed_too():
+    runtime = ReasoningBedrockRuntime([{"text": "<reasoning>Think it through.</reasoning>Your card is blocked."}])
+
+    assert BedrockDrafter("openai.gpt-oss-120b-1:0", client=runtime).complete("s", "p") == "Your card is blocked."
+
+
+def test_a_reply_with_no_text_is_an_error_not_an_empty_draft():
+    import pytest
+
+    runtime = ReasoningBedrockRuntime([{"reasoningContent": {"reasoningText": {"text": "Still thinking..."}}}])
+
+    with pytest.raises(ValueError, match="no text"):
+        BedrockDrafter("openai.gpt-oss-120b-1:0", client=runtime).complete("s", "p")
 
 
 def test_bedrock_key_from_settings_is_used_instead_of_the_environment(monkeypatch):
@@ -30,9 +68,9 @@ def test_bedrock_key_from_settings_is_used_instead_of_the_environment(monkeypatc
     made = []
     monkeypatch.setattr(boto3, "client", lambda *args, **kwargs: made.append(kwargs) or StubBedrockRuntime())
 
-    BedrockDrafter("meta.llama3-70b-instruct-v1:0", region="ap-south-1",
+    BedrockDrafter("openai.gpt-oss-120b-1:0", region="ap-south-1",
                    access_key_id="AKIAEXAMPLE", secret_access_key="very-secret")
-    BedrockDrafter("meta.llama3-70b-instruct-v1:0", region="ap-south-1")  # laptop: aws configure
+    BedrockDrafter("openai.gpt-oss-120b-1:0", region="ap-south-1")  # laptop: aws configure
 
     assert made[0]["region_name"] == "ap-south-1"
     assert (made[0]["aws_access_key_id"], made[0]["aws_secret_access_key"]) == ("AKIAEXAMPLE", "very-secret")
@@ -45,7 +83,7 @@ def test_bedrock_is_called_in_mumbai_unless_told_otherwise(monkeypatch):
     made = []
     monkeypatch.setattr(boto3, "client", lambda *args, **kwargs: made.append(kwargs) or StubBedrockRuntime())
 
-    BedrockDrafter("meta.llama3-70b-instruct-v1:0")
+    BedrockDrafter("openai.gpt-oss-120b-1:0")
 
     assert made[0]["region_name"] == "ap-south-1"
 
