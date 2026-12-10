@@ -2,10 +2,10 @@
   "Version": "2012-10-17",
   "Statement": [
     {
-      "Sid": "InvokeLlama3OnlyInMumbai",
+      "Sid": "InvokeGptOss120bOnlyInMumbai",
       "Effect": "Allow",
       "Action": "bedrock:InvokeModel",
-      "Resource": "arn:aws:bedrock:ap-south-1::foundation-model/meta.llama3-70b-instruct-v1:0"
+      "Resource": "arn:aws:bedrock:ap-south-1::foundation-model/openai.gpt-oss-120b-1:0"
     }
   ]
 }

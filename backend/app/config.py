@@ -36,9 +36,10 @@ class Settings:
     confidence_threshold: float = 0.5
     drafter: str = "fake"  # bedrock | fake
     aws_region: str = "ap-south-1"
-    # Llama 3 70B runs in-Region in Mumbai: no cross-region profile, so requests stay in ap-south-1.
+    # gpt-oss-120b runs in-Region in Mumbai (no cross-region profile, so requests stay in ap-south-1)
+    # and is on the faculty's list of allowed models.
     bedrock_region: str = "ap-south-1"
-    bedrock_model_id: str = "meta.llama3-70b-instruct-v1:0"
+    bedrock_model_id: str = "openai.gpt-oss-120b-1:0"
     bedrock_access_key_id: str = ""
     bedrock_secret_access_key: str = field(default="", repr=False)
     cors_origins: list[str] = field(default_factory=lambda: ["http://localhost:5173"])
