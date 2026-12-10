@@ -1,8 +1,8 @@
 """Reply drafts from an LLM on Amazon Bedrock, with a database cache.
 
 DRAFTER=fake  writes a template reply from the FAQ (no LLM, no AWS)
-DRAFTER=bedrock  calls Bedrock's Converse API through the Lambda's IAM role,
-                 so there is no API key anywhere in the code.
+DRAFTER=bedrock  calls Llama 3 70B through Bedrock's Converse API in Mumbai (ap-south-1),
+                 with the restricted key from the BEDROCK_* settings. No key is in the code.
 """
 
 import hashlib
@@ -44,7 +44,7 @@ class FakeDrafter:
 
 
 class BedrockDrafter:
-    def __init__(self, model_id: str, region: str = "us-east-1", client=None,
+    def __init__(self, model_id: str, region: str = "ap-south-1", client=None,
                  access_key_id: str = "", secret_access_key: str = ""):
         if client is None:
             import boto3

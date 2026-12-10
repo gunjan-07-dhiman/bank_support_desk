@@ -2,13 +2,10 @@
   "Version": "2012-10-17",
   "Statement": [
     {
-      "Sid": "CallMetaLlamaOnBedrockOnly",
+      "Sid": "InvokeLlama3OnlyInMumbai",
       "Effect": "Allow",
       "Action": "bedrock:InvokeModel",
-      "Resource": [
-        "arn:aws:bedrock:*:*:inference-profile/us.meta.*",
-        "arn:aws:bedrock:*::foundation-model/meta.*"
-      ]
+      "Resource": "arn:aws:bedrock:ap-south-1::foundation-model/meta.llama3-70b-instruct-v1:0"
     }
   ]
 }

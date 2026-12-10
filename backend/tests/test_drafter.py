@@ -13,13 +13,13 @@ class StubBedrockRuntime:
 
 def test_bedrock_drafter_calls_converse_and_returns_text():
     runtime = StubBedrockRuntime()
-    drafter = BedrockDrafter(model_id="meta.llama3-3-70b-instruct-v1:0", client=runtime)
+    drafter = BedrockDrafter(model_id="meta.llama3-70b-instruct-v1:0", client=runtime)
 
     text = drafter.complete("You are a bank agent.", "Write a reply.")
 
     assert text == "Hello, thanks for writing."
     req = runtime.requests[0]
-    assert req["modelId"] == "meta.llama3-3-70b-instruct-v1:0"
+    assert req["modelId"] == "meta.llama3-70b-instruct-v1:0"
     assert req["system"] == [{"text": "You are a bank agent."}]
     assert req["messages"] == [{"role": "user", "content": [{"text": "Write a reply."}]}]
 
@@ -30,11 +30,11 @@ def test_bedrock_key_from_settings_is_used_instead_of_the_environment(monkeypatc
     made = []
     monkeypatch.setattr(boto3, "client", lambda *args, **kwargs: made.append(kwargs) or StubBedrockRuntime())
 
-    BedrockDrafter("us.meta.llama3-3-70b-instruct-v1:0", region="us-east-1",
+    BedrockDrafter("meta.llama3-70b-instruct-v1:0", region="ap-south-1",
                    access_key_id="AKIAEXAMPLE", secret_access_key="very-secret")
-    BedrockDrafter("us.meta.llama3-3-70b-instruct-v1:0", region="us-east-1")  # laptop: aws configure
+    BedrockDrafter("meta.llama3-70b-instruct-v1:0", region="ap-south-1")  # laptop: aws configure
 
-    assert made[0]["region_name"] == "us-east-1"
+    assert made[0]["region_name"] == "ap-south-1"
     assert (made[0]["aws_access_key_id"], made[0]["aws_secret_access_key"]) == ("AKIAEXAMPLE", "very-secret")
     assert "aws_access_key_id" not in made[1]
 

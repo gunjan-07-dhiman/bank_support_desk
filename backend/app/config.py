@@ -36,9 +36,9 @@ class Settings:
     confidence_threshold: float = 0.5
     drafter: str = "fake"  # bedrock | fake
     aws_region: str = "ap-south-1"
-    # Llama 3.3 70B is offered only through the US cross-region profile, called from us-east-1.
-    bedrock_region: str = "us-east-1"
-    bedrock_model_id: str = "us.meta.llama3-3-70b-instruct-v1:0"
+    # Llama 3 70B runs in-Region in Mumbai: no cross-region profile, so requests stay in ap-south-1.
+    bedrock_region: str = "ap-south-1"
+    bedrock_model_id: str = "meta.llama3-70b-instruct-v1:0"
     bedrock_access_key_id: str = ""
     bedrock_secret_access_key: str = field(default="", repr=False)
     cors_origins: list[str] = field(default_factory=lambda: ["http://localhost:5173"])
@@ -101,8 +101,8 @@ def get_settings(environ: Mapping[str, str] | None = None, secrets_client=None) 
         confidence_threshold=float(env("CONFIDENCE_THRESHOLD") or 0.5),
         drafter=(env("DRAFTER") or "fake").lower(),
         aws_region=region,
-        bedrock_region=env("BEDROCK_REGION") or "us-east-1",
-        bedrock_model_id=env("BEDROCK_MODEL_ID") or "us.meta.llama3-3-70b-instruct-v1:0",
+        bedrock_region=env("BEDROCK_REGION") or Settings.bedrock_region,
+        bedrock_model_id=env("BEDROCK_MODEL_ID") or Settings.bedrock_model_id,
         bedrock_access_key_id=(env("BEDROCK_ACCESS_KEY_ID") or "").strip(),
         bedrock_secret_access_key=(env("BEDROCK_SECRET_ACCESS_KEY") or "").strip(),
         cors_origins=origins,
