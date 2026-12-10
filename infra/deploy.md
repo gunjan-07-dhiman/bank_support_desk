@@ -9,7 +9,7 @@ reply drafts. Everything else runs on free plans, with the backend in Vercel's M
 | FastAPI backend, with the 8-bit DistilBERT running inside it (`backend/`) | Vercel project `bank-desk-api`, Mumbai (`bom1`, set in `backend/vercel.json`) | Free (Hobby plan) |
 | Database: messages, replies, FAQ, LLM cache | Neon Postgres, added from Vercel's Storage tab: Mumbai if listed, else Singapore | Free |
 | Model files: `model.onnx`, `tokenizer.json`, `labels.json` | Hugging Face Hub, public repo | Free |
-| Reply drafts: Meta Llama 3 70B Instruct, `meta.llama3-70b-instruct-v1:0` | **Amazon Bedrock**, Mumbai `ap-south-1`, in-Region | Pay per use (US$3.18 / 4.20 per million input / output tokens): about ₹0.20 a draft, about US$0.35 for the whole evaluation |
+| Reply drafts: OpenAI gpt-oss-120b, `openai.gpt-oss-120b-1:0` | **Amazon Bedrock**, Mumbai `ap-south-1`, in-Region | Pay per use: a fraction of a rupee per draft, well under US$1 for the whole evaluation |
 
 ```
 Agent's browser
@@ -18,7 +18,7 @@ Agent's browser
 Vercel: React screens ──HTTPS──► Vercel: FastAPI + DistilBERT (ONNX)
                                    ├──► Neon Postgres
                                    ├──► Hugging Face Hub: model files, downloaded when the backend starts
-                                   └──► Amazon Bedrock in Mumbai: Llama 3 70B writes the reply drafts
+                                   └──► Amazon Bedrock in Mumbai: gpt-oss-120b writes the reply drafts
 ```
 
 [aws-runbook.md](aws-runbook.md) describes the full-AWS alternative (Lambda, SageMaker, RDS). We are not using it.
@@ -27,27 +27,27 @@ Steps marked **AWS STEP** use the AWS account. Agree as a team before doing them
 
 ---
 
-## What to ask the faculty for
+## The course AWS account (checked 10 Dec 2026)
 
-1. **Amazon Bedrock** in Asia Pacific (Mumbai), `ap-south-1`, with **Meta Llama 3 70B Instruct** available.
-   - The app calls the model in-Region (`meta.llama3-70b-instruct-v1:0`), with no cross-region profile, so requests
-     stay in Mumbai. Newer Llama versions aren't offered in Mumbai.
-   - AWS marks this model "Legacy", so check its end-of-life date. Backup if it's retired: Mistral Large 3, also in Mumbai.
-2. **One IAM user with a long-lived access key**, allowed only what [bedrock-user-policy.json](bedrock-user-policy.json)
-   allows: `bedrock:InvokeModel` on that one model in Mumbai. Either the faculty creates the user and gives us the key,
-   or they let us create it (step 3). We delete the key after the presentation.
-3. Optional:
-   - console sign-in for Rahul, to try the model in the Bedrock playground;
-   - a budget alert of about US$5.
+We sign in to the institute's account as IAM users in the group `Students`. Its policy `tapmi-guardrails` sets the rules:
 
-We need no other AWS service: no EC2, Lambda, API Gateway, SageMaker, RDS, S3, Secrets Manager or CloudWatch.
+- **Mumbai only.** Everything outside ap-south-1 is blocked, except models reached through a cross-region profile
+  started from Mumbai.
+- **Only these models can be called:** gpt-oss-20b, gpt-oss-120b, Amazon Nova Micro and Lite, Claude Haiku 4.5 and 5.5.
+  All of them answered from Mumbai in a test.
+  - **We use gpt-oss-120b** (`openai.gpt-oss-120b-1:0`): it runs inside Mumbai, it's Active and it's cheap.
+  - Backup, one setting away: Claude Haiku 4.5 through the India profile,
+    `BEDROCK_MODEL_ID=in.anthropic.claude-haiku-4-5-20251001-v1:0`.
+- **Students can't create IAM users, access keys or Bedrock API keys.** So the backend can't get its own key from us.
 
-Ask these three questions at the same time:
-- **Bedrock instead of Groq?** The course brief names Groq for the LLM feature. Is Bedrock accepted instead?
-  This affects marks.
-- **Learner Lab?** If the access is AWS Academy Learner Lab, its keys are temporary: they stop working when the lab
-  session ends. Students usually can't create IAM users there either. Ask whether a normal IAM user key is possible.
-- **Vercel or AWS?** Our backend runs on Vercel, not Lambda. Is that acceptable, or must the whole app run on AWS?
+What to ask the faculty for:
+
+1. **One access key for the project**, for an IAM user limited by [bedrock-user-policy.json](bedrock-user-policy.json)
+   (`bedrock:InvokeModel` on gpt-oss-120b in Mumbai), with the Students guardrails attached. We delete it after the
+   presentation. If they can't issue keys, the backend has to run on AWS Lambda in Mumbai with a role instead.
+2. Optional: a budget alert of about US$5 on the account.
+3. **Bedrock instead of Groq?** The course brief names Groq for the LLM feature. Is Bedrock accepted instead?
+   This affects marks. gpt-oss-120b is also one of the models Groq offers.
 
 ---
 
@@ -102,26 +102,18 @@ point of each other), and the Hugging Face repo shows the three model files.
 
 ## Step 3. AWS access (Rahul, with the faculty) · AWS STEP
 
-- [ ] Send the faculty the request in [What to ask the faculty for](#what-to-ask-the-faculty-for).
+- [ ] Send the faculty the request in [The course AWS account](#the-course-aws-account-checked-10-dec-2026).
 
-When access arrives, sign in to the AWS console and switch the region (top right) to **Asia Pacific (Mumbai)**.
-The account may be shared with other students: change nothing you didn't create.
-If the faculty gives you a ready-made key instead, do only 3a and skip to step 4.
+Sign in to the AWS console and switch the region (top right) to **Asia Pacific (Mumbai)**.
+The account is shared with other students: change nothing you didn't create.
 
-- [ ] **3a. Try the model.** Amazon Bedrock → **Models** → search `Llama 3 70B` → open **Llama 3 70B Instruct**.
-      Check that Mumbai has a tick under **In-Region**, and note the end-of-life date. Then **Workbench** →
-      choose Llama 3 70B Instruct → send a test message. If the console asks you to enable or request access, do so.
-- [ ] **3b. Policy.** IAM → Policies → Create policy → JSON. Paste [bedrock-user-policy.json](bedrock-user-policy.json),
-      then name it `bank-desk-bedrock-invoke`.
-- [ ] **3c. User.** IAM → Users → Create user `bank-desk-bedrock`, with no console access. Choose
-      **Attach policies directly** and tick `bank-desk-bedrock-invoke`.
-- [ ] **3d. Key.** Open the user → Security credentials → Create access key → **Application running outside AWS**.
-      Copy both values now: the secret is shown only once. Share them privately, never in GitHub or a chat
-      screenshot.
-- [ ] **3e. Budget.** Billing and Cost Management → Budgets → Create budget → monthly cost budget, US$5, with your
-      email. If the faculty manages billing, ask them to set it.
+- [x] **3a. Try the model.** Done on 10 Dec: gpt-oss-120b answered from CloudShell in Mumbai.
+- [ ] **3b. Key.** Students can't create IAM users or keys in this account, so the faculty creates the user
+      `bank-desk-bedrock` with [bedrock-user-policy.json](bedrock-user-policy.json) and the Students guardrails, and
+      gives us its access key. Share the key privately, never in GitHub or a chat screenshot.
+- [ ] **3c. Budget.** Ask the faculty for a US$5 budget alert; students can't create budgets.
 
-**Done when:** the playground answers, and you have the access key ID (it starts with `AKIA`) and the secret.
+**Done when:** you have the access key ID (it starts with `AKIA`) and the secret.
 
 ## Step 4. Test the key on a laptop (Rahul)
 
@@ -131,7 +123,7 @@ If the faculty gives you a ready-made key instead, do only 3a and skip to step 4
   BEDROCK_ACCESS_KEY_ID=AKIA...
   BEDROCK_SECRET_ACCESS_KEY=...
   ```
-  `BEDROCK_REGION` (`ap-south-1`) and `BEDROCK_MODEL_ID` (`meta.llama3-70b-instruct-v1:0`) already default
+  `BEDROCK_REGION` (`ap-south-1`) and `BEDROCK_MODEL_ID` (`openai.gpt-oss-120b-1:0`) already default
   to the right values.
 - [ ] Restart uvicorn, open a message and click **Draft reply**.
 
@@ -156,7 +148,7 @@ Until then, Vercel's preview of someone else's pull request will show as blocked
   | `MODEL_REPO` | from step 1, for example `prayas/bank-desk-distilbert-int8` |
   | `DRAFTER` | `bedrock` |
   | `BEDROCK_REGION` | `ap-south-1` |
-  | `BEDROCK_MODEL_ID` | `meta.llama3-70b-instruct-v1:0` |
+  | `BEDROCK_MODEL_ID` | `openai.gpt-oss-120b-1:0` |
   | `BEDROCK_ACCESS_KEY_ID` | from step 3 |
   | `BEDROCK_SECRET_ACCESS_KEY` | from step 3 |
   | `CONFIDENCE_THRESHOLD` | `0.5` |
@@ -170,7 +162,7 @@ Until then, Vercel's preview of someone else's pull request will show as blocked
 - [ ] Check **Settings → Functions → Function Region** says Mumbai (`bom1`). `backend/vercel.json` sets it.
 - [ ] Open `https://<your-backend-domain>/api/health`. Copy the domain from the project page.
 
-**Done when:** `/api/health` shows `{"status":"ok","classifier":"onnx","drafter":"meta.llama3-70b-instruct-v1:0"}`.
+**Done when:** `/api/health` shows `{"status":"ok","classifier":"onnx","drafter":"openai.gpt-oss-120b-1:0"}`.
 
 ## Step 6. Put the frontend on Vercel (Gunjan)
 
@@ -225,9 +217,9 @@ On Vercel, the error details are in the project → **Logs**. On a laptop, look 
 |---|---|---|
 | Error 500, and the Logs say `DATABASE_URL is not set` | The Neon database isn't connected yet | Step 5: Storage → Neon, then redeploy |
 | New messages show **Unclassified** | The model couldn't load | Check `MODEL_REPO` matches the Hugging Face repo, and that the repo is public. The logs say which file failed |
-| "The reply draft could not be written" + `AccessDeniedException` | The policy or the model isn't allowed | Check the policy (step 3b) and that the model works in the playground (step 3a) |
+| "The reply draft could not be written" + `AccessDeniedException` | The key's policy, or a model the faculty doesn't allow | Only gpt-oss-20b/120b, Nova Micro/Lite and Claude Haiku 4.5/5.5 are allowed. Ask the faculty to check the key's policy (step 3b) |
 | "The reply draft could not be written" + `UnrecognizedClientException` | The key is wrong | Paste the key again, with no spaces, then redeploy |
-| "The reply draft could not be written" + `ValidationException` | Wrong model ID or region | `BEDROCK_REGION=ap-south-1`, `BEDROCK_MODEL_ID=meta.llama3-70b-instruct-v1:0` |
+| "The reply draft could not be written" + `ValidationException` | Wrong model ID or region | `BEDROCK_REGION=ap-south-1`, `BEDROCK_MODEL_ID=openai.gpt-oss-120b-1:0` |
 | "The reply draft could not be written" + `ThrottlingException` or a timeout | Too many calls at once, or a slow answer | Wait a few seconds and click **Draft reply** again |
 | The site says "Failed to fetch" and the browser console mentions CORS | `CORS_ORIGINS` doesn't match the site address | Step 6: exact address, `https://`, no `/` at the end, then redeploy the backend |
 | Vercel says a deployment was **blocked** | A commit on a private repo isn't Gunjan's | Merge with "Create a merge commit", or make the repo public |
@@ -243,7 +235,7 @@ On Vercel, the error details are in the project → **Logs**. On a laptop, look 
 | `DRAFTER` | Vercel, `.env` | `bedrock` (`fake` = a template reply, no AWS) |
 | `BEDROCK_ACCESS_KEY_ID`, `BEDROCK_SECRET_ACCESS_KEY` | Vercel (Sensitive), `.env` | From step 3 |
 | `BEDROCK_REGION` | Optional | Default `ap-south-1` (Mumbai) |
-| `BEDROCK_MODEL_ID` | Optional | Default `meta.llama3-70b-instruct-v1:0` |
+| `BEDROCK_MODEL_ID` | Optional | Default `openai.gpt-oss-120b-1:0` |
 | `CONFIDENCE_THRESHOLD` | Optional | Default `0.5`. Below this, a message is flagged for a person to check |
 | `DATABASE_URL` | Vercel, set by Neon | Leave it to Neon. Locally, no value means SQLite in `backend/local.db` |
 | `CORS_ORIGINS` | Vercel | The frontend's address. Default `http://localhost:5173` |

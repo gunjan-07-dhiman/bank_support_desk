@@ -18,7 +18,7 @@ Vercel ── React (Vite) screens                         frontend/
 Vercel ── FastAPI backend + DistilBERT (ONNX, 8-bit)   backend/  (Mumbai, bom1)
    ├──► Neon Postgres: messages, replies, FAQ, LLM cache
    ├──► Hugging Face Hub: the model files              model/
-   └──► Amazon Bedrock in Mumbai: reply drafts (Llama 3 70B), the only AWS service
+   └──► Amazon Bedrock in Mumbai: reply drafts (gpt-oss-120b), the only AWS service
 ```
 
 Everything except Bedrock runs on free plans. The full-AWS design (Lambda, SageMaker, RDS) is kept in
