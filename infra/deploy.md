@@ -127,7 +127,7 @@ Paste one whole block at a time. Each block sets the names it needs, so it still
 If a block prints an error, stop and check [If something goes wrong](#if-something-goes-wrong) before going on.
 
 - [x] **3a. Try the model.** Done on 10 Dec: gpt-oss-120b answered from CloudShell in Mumbai.
-- [ ] **3b. The function's role.** It may call gpt-oss-120b in Mumbai and write its logs, nothing else; its inline
+- [x] **3b. The function's role.** Done on 10 Dec. It may call gpt-oss-120b in Mumbai and write its logs, nothing else; its inline
       policy is [bedrock-invoke-policy.json](bedrock-invoke-policy.json). The block creates the role only if it
       doesn't exist yet. Then it prints the role's boundary and policies, and the faculty's boundary, which limits
       what any role may do.
@@ -153,9 +153,10 @@ If a block prints an error, stop and check [If something goes wrong](#if-somethi
     --version-id $(aws iam get-policy --policy-arn $BOUNDARY --query Policy.DefaultVersionId --output text) \
     --query PolicyVersion.Document --output json
   ```
-- [ ] **3c. Upload the code.** In CloudShell: **Actions → Upload file** → pick `infra/bedrock_proxy/lambda_function.py`
+- [x] **3c. Upload the code.** Done on 10 Dec. In CloudShell: **Actions → Upload file** → pick `infra/bedrock_proxy/lambda_function.py`
       from your copy of the repo. It lands in your CloudShell home folder.
-- [ ] **3d. The function, its web address, and a test.** Anyone can reach the address, but the function answers
+- [x] **3d. The function, its web address, and a test.** Done on 10 Dec: the test returned a reply from
+      gpt-oss-120b without its reasoning, and the call without the secret was refused. Anyone can reach the address, but the function answers
       only requests that carry the secret. At the end, the first answer should contain a reply about the lost card,
       and the second should be `{"error": "missing or wrong x-proxy-secret header"}`.
   ```bash
