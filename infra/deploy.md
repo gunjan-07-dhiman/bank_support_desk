@@ -122,35 +122,46 @@ point of each other), and the Hugging Face repo shows the three model files.
 
 Sign in to the AWS console, switch the region (top right) to **Asia Pacific (Mumbai)** and open **CloudShell**
 (the `>_` icon in the top bar). The account is shared with other students: change nothing you didn't create.
-Paste one block at a time. If a block prints an error, stop and check
-[If something goes wrong](#if-something-goes-wrong) before going on.
+Paste one whole block at a time. Each block sets the names it needs, so it still works after CloudShell restarts.
+If a block prints an error, stop and check [If something goes wrong](#if-something-goes-wrong) before going on.
 
 - [x] **3a. Try the model.** Done on 10 Dec: gpt-oss-120b answered from CloudShell in Mumbai.
-- [ ] **3b. Names for this session**, and the faculty's boundary, which limits what any role may do:
+- [ ] **3b. The function's role.** It may call gpt-oss-120b in Mumbai and write its logs, nothing else; its inline
+      policy is [bedrock-invoke-policy.json](bedrock-invoke-policy.json). The block creates the role only if it
+      doesn't exist yet. Then it prints the role's boundary and policies, and the faculty's boundary, which limits
+      what any role may do.
   ```bash
   export AWS_PAGER=""; set +H; cd ~
   ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
   BOUNDARY=arn:aws:iam::$ACCOUNT:policy/tapmi/tapmi-boundary
   ROLE=bank-desk-bedrock-proxy-role
-  FN=bank-desk-bedrock-proxy
-  aws iam get-policy-version --policy-arn $BOUNDARY \
-    --version-id $(aws iam get-policy --policy-arn $BOUNDARY --query Policy.DefaultVersionId --output text) \
-    --query PolicyVersion.Document --output json
-  ```
-- [ ] **3c. The function's role.** It may call gpt-oss-120b in Mumbai and write its logs, nothing else.
-      The last command's policy is [bedrock-invoke-policy.json](bedrock-invoke-policy.json).
-  ```bash
-  aws iam create-role --role-name $ROLE --permissions-boundary $BOUNDARY \
-    --assume-role-policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"lambda.amazonaws.com"},"Action":"sts:AssumeRole"}]}' \
-    --query Role.Arn --output text
+  aws iam get-role --role-name $ROLE --query Role.Arn --output text 2>/dev/null ||
+    aws iam create-role --role-name $ROLE --permissions-boundary $BOUNDARY \
+      --assume-role-policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"lambda.amazonaws.com"},"Action":"sts:AssumeRole"}]}' \
+      --query Role.Arn --output text
   aws iam attach-role-policy --role-name $ROLE \
     --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
   aws iam put-role-policy --role-name $ROLE --policy-name invoke-gpt-oss-120b \
     --policy-document '{"Version":"2012-10-17","Statement":[{"Sid":"InvokeGptOss120bOnlyInMumbai","Effect":"Allow","Action":"bedrock:InvokeModel","Resource":"arn:aws:bedrock:ap-south-1::foundation-model/openai.gpt-oss-120b-1:0"}]}'
+  echo "== the role's boundary and policies"
+  aws iam get-role --role-name $ROLE --query Role.PermissionsBoundary.PermissionsBoundaryArn --output text
+  aws iam list-attached-role-policies --role-name $ROLE --query 'AttachedPolicies[].PolicyName' --output text
+  aws iam list-role-policies --role-name $ROLE --query PolicyNames --output text
+  echo "== the faculty's boundary"
+  aws iam get-policy-version --policy-arn $BOUNDARY \
+    --version-id $(aws iam get-policy --policy-arn $BOUNDARY --query Policy.DefaultVersionId --output text) \
+    --query PolicyVersion.Document --output json
   ```
-- [ ] **3d. The function.** In CloudShell: **Actions → Upload file** → pick `infra/bedrock_proxy/lambda_function.py`
-      from your copy of the repo. Then:
+- [ ] **3c. Upload the code.** In CloudShell: **Actions → Upload file** → pick `infra/bedrock_proxy/lambda_function.py`
+      from your copy of the repo. It lands in your CloudShell home folder.
+- [ ] **3d. The function, its web address, and a test.** Anyone can reach the address, but the function answers
+      only requests that carry the secret. At the end, the first answer should contain a reply about the lost card,
+      and the second should be `{"error": "missing or wrong x-proxy-secret header"}`.
   ```bash
+  export AWS_PAGER=""; set +H; cd ~
+  ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+  ROLE=bank-desk-bedrock-proxy-role
+  FN=bank-desk-bedrock-proxy
   sleep 10   # a new role takes a few seconds before Lambda can use it
   zip -j bedrock-proxy.zip lambda_function.py
   aws lambda create-function --region ap-south-1 --function-name $FN \
@@ -160,20 +171,12 @@ Paste one block at a time. If a block prints an error, stop and check
     --environment "Variables={PROXY_SECRET=$(openssl rand -hex 32)}" \
     --query FunctionArn --output text
   aws lambda wait function-active-v2 --region ap-south-1 --function-name $FN
-  ```
-- [ ] **3e. Its web address.** Anyone can reach the address, but the function answers only requests that carry
-      the secret.
-  ```bash
   aws lambda create-function-url-config --region ap-south-1 --function-name $FN --auth-type NONE \
     --query FunctionUrl --output text
   aws lambda add-permission --region ap-south-1 --function-name $FN --statement-id url-public \
     --action lambda:InvokeFunctionUrl --principal "*" --function-url-auth-type NONE --output text
   aws lambda add-permission --region ap-south-1 --function-name $FN --statement-id url-invoke \
     --action lambda:InvokeFunction --principal "*" --invoked-via-function-url --output text
-  ```
-- [ ] **3f. Test it.** The first answer should contain a reply about the lost card; the second should be
-      `{"error": "missing or wrong x-proxy-secret header"}`.
-  ```bash
   URL=$(aws lambda get-function-url-config --region ap-south-1 --function-name $FN --query FunctionUrl --output text)
   SECRET=$(aws lambda get-function-configuration --region ap-south-1 --function-name $FN \
     --query Environment.Variables.PROXY_SECRET --output text)
@@ -181,25 +184,26 @@ Paste one block at a time. If a block prints an error, stop and check
     -d '{"system":[{"text":"You are a polite bank support agent. Reply in plain text, under 40 words."}],"messages":[{"role":"user","content":[{"text":"I lost my card on the bus."}]}]}'
   echo; curl -s "$URL" -d '{}'; echo
   ```
-- [ ] **3g. The two values for the backend.** Share them privately, never in GitHub, a chat or a screenshot.
-      This block works in any CloudShell session:
+  If you run it a second time, the parts made the first time answer `ResourceConflictException` (they already
+  exist). That's harmless: the test at the end still runs.
+- [ ] **3e. The two values for the backend.** Share them privately, never in GitHub, a chat or a screenshot.
   ```bash
   FN=bank-desk-bedrock-proxy
   echo "BEDROCK_PROXY_URL=$(aws lambda get-function-url-config --region ap-south-1 --function-name $FN --query FunctionUrl --output text)"
   echo "BEDROCK_PROXY_SECRET=$(aws lambda get-function-configuration --region ap-south-1 --function-name $FN --query Environment.Variables.PROXY_SECRET --output text)"
   ```
 
-**Done when:** 3f shows a reply, and you have the two lines from 3g.
+**Done when:** the test in 3d shows a reply, and you have the two lines from 3e.
 
 To change the function's code later, upload the new `lambda_function.py`, then:
 ```bash
-zip -j bedrock-proxy.zip lambda_function.py
+cd ~ && zip -j bedrock-proxy.zip lambda_function.py
 aws lambda update-function-code --region ap-south-1 --function-name bank-desk-bedrock-proxy --zip-file fileb://bedrock-proxy.zip
 ```
 
 ## Step 4. Test the function from a laptop (Rahul)
 
-- [ ] In `backend/.env`, change `DRAFTER=fake` to `DRAFTER=bedrock` and add the two lines from step 3g:
+- [ ] In `backend/.env`, change `DRAFTER=fake` to `DRAFTER=bedrock` and add the two lines from step 3e:
   ```
   DRAFTER=bedrock
   BEDROCK_PROXY_URL=https://...lambda-url.ap-south-1.on.aws/
@@ -228,8 +232,8 @@ Until then, Vercel's preview of someone else's pull request will show as blocked
   | `CLASSIFIER` | `onnx` |
   | `MODEL_REPO` | from step 1, for example `prayas/bank-desk-distilbert-int8` |
   | `DRAFTER` | `bedrock` |
-  | `BEDROCK_PROXY_URL` | from step 3g |
-  | `BEDROCK_PROXY_SECRET` | from step 3g |
+  | `BEDROCK_PROXY_URL` | from step 3e |
+  | `BEDROCK_PROXY_SECRET` | from step 3e |
   | `CONFIDENCE_THRESHOLD` | `0.5` |
 
 - [ ] **Deploy.** The build should pass. Until the database exists, the backend answers with error 500,
@@ -303,14 +307,15 @@ On Vercel, the error details are in the project → **Logs**. On a laptop, look 
 |---|---|---|
 | Error 500, and the Logs say `DATABASE_URL is not set` | The Neon database isn't connected yet | Step 5: Storage → Neon, then redeploy |
 | New messages show **Unclassified** | The model couldn't load | Check `MODEL_REPO` matches the Hugging Face repo, and that the repo is public. The logs say which file failed |
-| "The reply draft could not be written", and the Logs say `HTTP 403: {"error": "missing or wrong x-proxy-secret header"}` | `BEDROCK_PROXY_SECRET` doesn't match the function's secret | Copy it again from step 3g, with no spaces, then redeploy |
-| ... `HTTP 403: {"Message":"Forbidden"}` | The function's web address lacks its two permissions | Run the two `add-permission` commands of step 3e |
-| ... `HTTP 502: AccessDeniedException` | The role may not call this model, or the faculty's boundary blocks it | Check step 3c ran without errors. Show the team the boundary printed in step 3b |
+| "The reply draft could not be written", and the Logs say `HTTP 403: {"error": "missing or wrong x-proxy-secret header"}` | `BEDROCK_PROXY_SECRET` doesn't match the function's secret | Copy it again from step 3e, with no spaces, then redeploy |
+| ... `HTTP 403: {"Message":"Forbidden"}` | The function's web address lacks its two permissions | Run the two `add-permission` lines of step 3d again |
+| ... `HTTP 502: AccessDeniedException` | The role may not call this model, or the faculty's boundary blocks it | Check step 3b ran without errors, and read the faculty's boundary it printed |
 | ... `HTTP 400: this function only calls ...` | `BEDROCK_MODEL_ID` names another model than the function's | Delete `BEDROCK_MODEL_ID`, so it defaults to gpt-oss-120b |
 | ... `HTTP 502: ThrottlingException`, `HTTP 504` or a timeout | Too many calls at once, or a slow answer | Wait a few seconds and click **Draft reply** again |
-| Step 3c: `create-role` fails with "explicit deny in ... tapmi-role-guard" | The role was made without the faculty's boundary | Use the command exactly as written: it includes `--permissions-boundary` |
-| Step 3d: "The role defined for the function cannot be assumed by Lambda" | The new role isn't usable yet | Wait 30 seconds and run the `create-function` command again |
-| Step 3e: `Unknown options: --invoked-via-function-url` | CloudShell's AWS CLI is older than this option | `aws lambda delete-function-url-config --region ap-south-1 --function-name $FN`, then in the console: Lambda → `bank-desk-bedrock-proxy` → Configuration → Function URL → Create function URL → Auth type **NONE** → Save. The console adds both permissions |
+| Step 3b: `create-role` fails with "explicit deny in ... tapmi-role-guard" | The role was made without the faculty's boundary | Use the command exactly as written: it includes `--permissions-boundary` |
+| Step 3d: "The role defined for the function cannot be assumed by Lambda" | The new role isn't usable yet | Wait 30 seconds and paste block 3d again |
+| Step 3d: `argument --function-name: expected one argument` | The names at the top of the block weren't set (only part of it was pasted) | Paste the whole block again, from `export AWS_PAGER` |
+| Step 3d: `Unknown options: --invoked-via-function-url` | CloudShell's AWS CLI is older than this option | `aws lambda delete-function-url-config --region ap-south-1 --function-name bank-desk-bedrock-proxy`, then in the console: Lambda → `bank-desk-bedrock-proxy` → Configuration → Function URL → Create function URL → Auth type **NONE** → Save. The console adds both permissions |
 | The site says "Failed to fetch" and the browser console mentions CORS | `CORS_ORIGINS` doesn't match the site address | Step 6: exact address, `https://`, no `/` at the end, then redeploy the backend |
 | Vercel says a deployment was **blocked** | A commit on a private repo isn't Gunjan's | Merge with "Create a merge commit", or make the repo public |
 
@@ -323,7 +328,7 @@ On Vercel, the error details are in the project → **Logs**. On a laptop, look 
 | `ONNX_MODEL_DIR` | `.env` only, optional | A local model folder to use before downloading. Default `../model/artifacts/onnx-int8` |
 | `HF_TOKEN` | Optional | Only if the Hugging Face repo is private (read token) |
 | `DRAFTER` | Vercel, `.env` | `bedrock` (`fake` = a template reply, no AWS) |
-| `BEDROCK_PROXY_URL`, `BEDROCK_PROXY_SECRET` | Vercel (the secret Sensitive), `.env` | From step 3g |
+| `BEDROCK_PROXY_URL`, `BEDROCK_PROXY_SECRET` | Vercel (the secret Sensitive), `.env` | From step 3e |
 | `BEDROCK_MODEL_ID` | Optional | Default `openai.gpt-oss-120b-1:0`, the function's model. Leave it unset |
 | `BEDROCK_ACCESS_KEY_ID`, `BEDROCK_SECRET_ACCESS_KEY`, `BEDROCK_REGION` | Not used | Only if someone gives us an access key instead; then leave `BEDROCK_PROXY_URL` empty. Its IAM user must not be in `Students`, whose MFA rule blocks access keys |
 | `PROXY_SECRET`, `MODEL_ID` | The Lambda function's own variables | Set in step 3d. `MODEL_ID` defaults to `openai.gpt-oss-120b-1:0` |
