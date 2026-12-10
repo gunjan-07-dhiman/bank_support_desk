@@ -5,7 +5,7 @@ import json
 import pytest
 from sqlalchemy.engine import make_url
 
-from app.config import get_settings
+from app.config import Settings, get_settings
 
 
 def test_defaults_need_no_aws():
@@ -25,11 +25,13 @@ def test_cors_origins_are_split_on_commas():
     assert s.cors_origins == ["https://bank-desk.vercel.app", "http://localhost:5173"]
 
 
-def test_bedrock_defaults_to_llama_3_3_70b_in_us_east_1_whatever_the_aws_region():
-    # Llama 3.3 70B is offered only through the US profile; Vercel sets AWS_REGION by itself.
-    s = get_settings(environ={"AWS_REGION": "ap-south-1", "DRAFTER": "Bedrock"})
+def test_bedrock_defaults_to_llama_3_70b_inside_mumbai_whatever_the_aws_region():
+    # Llama 3 70B runs in-Region in Mumbai, so requests never leave ap-south-1.
+    # Vercel sets AWS_REGION by itself; it must not change where Bedrock is called.
+    s = get_settings(environ={"AWS_REGION": "us-east-1", "DRAFTER": "Bedrock"})
     assert s.drafter == "bedrock"
-    assert (s.bedrock_region, s.bedrock_model_id) == ("us-east-1", "us.meta.llama3-3-70b-instruct-v1:0")
+    assert (s.bedrock_region, s.bedrock_model_id) == ("ap-south-1", "meta.llama3-70b-instruct-v1:0")
+    assert (Settings().bedrock_region, Settings().bedrock_model_id) == (s.bedrock_region, s.bedrock_model_id)
 
 
 def test_model_and_bedrock_key_settings_are_read_and_secrets_never_printed():
