@@ -1,12 +1,16 @@
 """Reply drafts from an LLM on Amazon Bedrock, with a database cache.
 
 DRAFTER=fake  writes a template reply from the FAQ (no LLM, no AWS)
-DRAFTER=bedrock  calls gpt-oss-120b through Bedrock's Converse API in Mumbai (ap-south-1).
-                 No key is in the code: it comes from the settings or the environment.
+DRAFTER=bedrock  calls gpt-oss-120b through Bedrock's Converse API in Mumbai (ap-south-1):
+                 through our Lambda function if BEDROCK_PROXY_URL is set (no AWS key needed),
+                 otherwise directly with a key from the settings or the environment.
 """
 
 import hashlib
+import json
 import re
+import urllib.error
+import urllib.request
 from typing import Protocol
 
 from sqlalchemy.exc import IntegrityError
@@ -95,6 +99,45 @@ class BedrockDrafter:
         return reply_text(response)
 
 
+class BedrockProxy:
+    """Stands in for boto3's Bedrock client: sends the Converse request to our Lambda function in Mumbai.
+
+    Students can't create AWS keys in the course account, so the backend on Vercel has none. The function
+    (infra/bedrock_proxy/lambda_function.py) checks our secret, and its role may call the model.
+    """
+
+    def __init__(self, url: str, secret: str, timeout: float = 50, urlopen=None):
+        self.url = url
+        self.secret = secret
+        self.timeout = timeout  # the function stops after 45 s, so its own error message arrives first
+        self.urlopen = urlopen or urllib.request.urlopen
+
+    def converse(self, **request) -> dict:
+        http_request = urllib.request.Request(
+            self.url,
+            data=json.dumps(request).encode(),
+            method="POST",
+            headers={"Content-Type": "application/json", "X-Proxy-Secret": self.secret},
+        )
+        try:
+            with self.urlopen(http_request, timeout=self.timeout) as response:
+                return json.loads(response.read())
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")[:500]
+            raise RuntimeError(f"The Bedrock function answered HTTP {exc.code}: {detail}") from None
+
+
+def bedrock_drafter(settings, model_id: str = "", region: str = "") -> BedrockDrafter:
+    """gpt-oss on Bedrock, through our Lambda function if its URL is set, otherwise directly."""
+    model_id, region = model_id or settings.bedrock_model_id, region or settings.bedrock_region
+    if settings.bedrock_proxy_url:
+        proxy = BedrockProxy(settings.bedrock_proxy_url, settings.bedrock_proxy_secret)
+        return BedrockDrafter(model_id, region, client=proxy)
+    return BedrockDrafter(model_id, region,
+                          access_key_id=settings.bedrock_access_key_id,
+                          secret_access_key=settings.bedrock_secret_access_key)
+
+
 def build_draft_prompt(message_text: str, label: str, faq_entries: list[dict]) -> tuple[str, str]:
     faq_text = "\n\n".join(f"Question: {e['question']}\nAnswer: {e['answer']}" for e in faq_entries)
     prompt = (
@@ -128,7 +171,5 @@ def cached_complete(session: Session, drafter: Drafter, system: str, prompt: str
 
 def build_drafter(settings) -> Drafter:
     if settings.drafter == "bedrock":
-        return BedrockDrafter(settings.bedrock_model_id, settings.bedrock_region,
-                              access_key_id=settings.bedrock_access_key_id,
-                              secret_access_key=settings.bedrock_secret_access_key)
+        return bedrock_drafter(settings)
     return FakeDrafter()

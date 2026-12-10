@@ -40,6 +40,11 @@ class Settings:
     # and is on the faculty's list of allowed models.
     bedrock_region: str = "ap-south-1"
     bedrock_model_id: str = "openai.gpt-oss-120b-1:0"
+    # Students can't create AWS keys, so on Vercel the backend reaches Bedrock through our Lambda function in
+    # Mumbai (infra/bedrock_proxy/). With these two set, no BEDROCK_* key is needed.
+    bedrock_proxy_url: str = ""
+    bedrock_proxy_secret: str = field(default="", repr=False)
+    # Only if someone gives us a key instead (the faculty, say).
     bedrock_access_key_id: str = ""
     bedrock_secret_access_key: str = field(default="", repr=False)
     cors_origins: list[str] = field(default_factory=lambda: ["http://localhost:5173"])
@@ -104,6 +109,8 @@ def get_settings(environ: Mapping[str, str] | None = None, secrets_client=None) 
         aws_region=region,
         bedrock_region=env("BEDROCK_REGION") or Settings.bedrock_region,
         bedrock_model_id=env("BEDROCK_MODEL_ID") or Settings.bedrock_model_id,
+        bedrock_proxy_url=(env("BEDROCK_PROXY_URL") or "").strip(),
+        bedrock_proxy_secret=(env("BEDROCK_PROXY_SECRET") or "").strip(),
         bedrock_access_key_id=(env("BEDROCK_ACCESS_KEY_ID") or "").strip(),
         bedrock_secret_access_key=(env("BEDROCK_SECRET_ACCESS_KEY") or "").strip(),
         cors_origins=origins,

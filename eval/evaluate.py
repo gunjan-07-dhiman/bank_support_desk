@@ -13,7 +13,8 @@ Usage (from the repo root, with backend/.venv active):
   python -m eval.evaluate --limit 6               # BERT + Bedrock on 6 messages: a cheap trial run
   python -m eval.evaluate                         # BERT + Bedrock on all 154 (about 154 paid calls, a few US cents)
 
-The Bedrock key and model come from backend/.env (BEDROCK_* settings), as in the app.
+Bedrock is reached as in the app: through our Lambda function in Mumbai (BEDROCK_PROXY_URL and
+BEDROCK_PROXY_SECRET in backend/.env), or directly with a key. The model comes from there too.
 """
 
 import argparse
@@ -85,11 +86,9 @@ def run_bert(rows, kind: str, model_dir: str, endpoint: str, settings):
 
 
 def run_llm(rows, model_id: str, region: str, delay: float, settings):
-    from app.drafter import BedrockDrafter
+    from app.drafter import bedrock_drafter
 
-    llm = BedrockDrafter(model_id=model_id, region=region,
-                         access_key_id=settings.bedrock_access_key_id,
-                         secret_access_key=settings.bedrock_secret_access_key)
+    llm = bedrock_drafter(settings, model_id, region)
     preds, raw, times = [], [], []
     for i, r in enumerate(rows, 1):
         for attempt in range(3):
