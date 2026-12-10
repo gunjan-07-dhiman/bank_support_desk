@@ -48,7 +48,8 @@ We sign in to the institute's account as IAM users in the group `Students`. The 
   access key.
 - **Lambda functions (in Mumbai) and roles are allowed** (`tapmi-access`). Every new role must carry the faculty's
   permissions boundary `tapmi/tapmi-boundary` (`tapmi-role-guard`). The Lambda console's "Create a new role" option
-  doesn't add it and is refused, so step 3 creates the role from CloudShell, with the boundary.
+  doesn't add it and is refused, so step 3 creates the role from CloudShell, with the boundary. The boundary lets a
+  role use the course services in Mumbai (Bedrock with the same model list, Lambda, logs, S3 and so on), and no IAM.
 - Small sizes only (`tapmi-limits`), and the faculty's own resources are protected (`tapmi-protect`).
 
 So the backend reaches Bedrock through **one small Lambda function in Mumbai**,
