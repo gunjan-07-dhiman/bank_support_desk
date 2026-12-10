@@ -182,9 +182,11 @@ Paste one block at a time. If a block prints an error, stop and check
   echo; curl -s "$URL" -d '{}'; echo
   ```
 - [ ] **3g. The two values for the backend.** Share them privately, never in GitHub, a chat or a screenshot.
-      In a new CloudShell session, run the `FN=` line of 3b and the `URL=` and `SECRET=` lines of 3f first.
+      This block works in any CloudShell session:
   ```bash
-  echo "BEDROCK_PROXY_URL=$URL"; echo "BEDROCK_PROXY_SECRET=$SECRET"
+  FN=bank-desk-bedrock-proxy
+  echo "BEDROCK_PROXY_URL=$(aws lambda get-function-url-config --region ap-south-1 --function-name $FN --query FunctionUrl --output text)"
+  echo "BEDROCK_PROXY_SECRET=$(aws lambda get-function-configuration --region ap-south-1 --function-name $FN --query Environment.Variables.PROXY_SECRET --output text)"
   ```
 
 **Done when:** 3f shows a reply, and you have the two lines from 3g.
