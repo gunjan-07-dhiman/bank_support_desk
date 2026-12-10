@@ -45,6 +45,19 @@ def test_model_and_bedrock_key_settings_are_read_and_secrets_never_printed():
     assert "very-secret" not in repr(s) and "hf_secret" not in repr(s)
 
 
+def test_bedrock_function_settings_are_read_and_the_secret_never_printed():
+    # Students can't create AWS keys, so on Vercel Bedrock is reached through our Lambda function in Mumbai.
+    s = get_settings(environ={
+        "DRAFTER": "bedrock",
+        "BEDROCK_PROXY_URL": " https://abc.lambda-url.ap-south-1.on.aws/ ",
+        "BEDROCK_PROXY_SECRET": "proxy-secret-123 ",
+    })
+    assert s.bedrock_proxy_url == "https://abc.lambda-url.ap-south-1.on.aws/"
+    assert s.bedrock_proxy_secret == "proxy-secret-123"
+    assert "proxy-secret-123" not in repr(s)
+    assert (Settings().bedrock_proxy_url, Settings().bedrock_proxy_secret) == ("", "")
+
+
 def test_on_vercel_a_missing_database_gives_a_clear_error():
     with pytest.raises(RuntimeError, match="Neon"):
         get_settings(environ={"VERCEL": "1"})
