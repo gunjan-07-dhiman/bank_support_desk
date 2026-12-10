@@ -18,11 +18,13 @@ Vercel ── React (Vite) screens                         frontend/
 Vercel ── FastAPI backend + DistilBERT (ONNX, 8-bit)   backend/  (Mumbai, bom1)
    ├──► Neon Postgres: messages, replies, FAQ, LLM cache
    ├──► Hugging Face Hub: the model files              model/
-   └──► Amazon Bedrock in Mumbai: reply drafts (gpt-oss-120b), the only AWS service
+   └──► AWS Lambda in Mumbai: the way to Bedrock       infra/bedrock_proxy/
+          └──► Amazon Bedrock in Mumbai: reply drafts (gpt-oss-120b)
 ```
 
-Everything except Bedrock runs on free plans. The full-AWS design (Lambda, SageMaker, RDS) is kept in
-[infra/aws-runbook.md](infra/aws-runbook.md) for reference; we don't deploy it.
+Everything except Bedrock and that one small function runs on free plans. The full-AWS design (the whole
+backend on Lambda, SageMaker, RDS) is kept in [infra/aws-runbook.md](infra/aws-runbook.md) for reference;
+we don't deploy it.
 
 ## Folders
 
@@ -32,7 +34,7 @@ Everything except Bedrock runs on free plans. The full-AWS design (Lambda, SageM
 | `frontend/` | React screens: inbox, message view with reply editor, daily stats | Rahul |
 | `model/` | Colab notebook: fine-tune DistilBERT, export 8-bit ONNX, upload to Hugging Face | Prayas |
 | `eval/` | The 154-message hand-checked test set and the BERT vs LLM evaluation | Gunjan |
-| `infra/` | `deploy.md`: the deploy steps we follow; the IAM policy for the Bedrock key | Rahul |
+| `infra/` | `deploy.md`: the deploy steps we follow; the Lambda function that calls Bedrock, and its IAM policy | Rahul |
 | `docs/` | The five process files (grilling, PRD, review), plus `CONTEXT.md` at the repo root | Gunjan |
 
 ## Run it on your laptop (no AWS needed)

@@ -1,7 +1,8 @@
 # Deploy: the minimal-AWS setup, in Mumbai
 
-This is the plan we follow. Only one AWS service is used, **Amazon Bedrock in Mumbai (`ap-south-1`)**, for the
-reply drafts. Everything else runs on free plans, with the backend in Vercel's Mumbai region (`bom1`).
+This is the plan we follow. AWS is used only for the reply drafts: **Amazon Bedrock in Mumbai (`ap-south-1`)**,
+reached through one small **Lambda function** there, because the course account gives students no access keys.
+Everything else runs on free plans, with the backend in Vercel's Mumbai region (`bom1`).
 
 | Part | Runs on | Cost |
 |---|---|---|
@@ -9,6 +10,7 @@ reply drafts. Everything else runs on free plans, with the backend in Vercel's M
 | FastAPI backend, with the 8-bit DistilBERT running inside it (`backend/`) | Vercel project `bank-desk-api`, Mumbai (`bom1`, set in `backend/vercel.json`) | Free (Hobby plan) |
 | Database: messages, replies, FAQ, LLM cache | Neon Postgres, added from Vercel's Storage tab: Mumbai if listed, else Singapore | Free |
 | Model files: `model.onnx`, `tokenizer.json`, `labels.json` | Hugging Face Hub, public repo | Free |
+| The backend's way to Bedrock: one small function, [bedrock_proxy/lambda_function.py](bedrock_proxy/lambda_function.py) | **AWS Lambda** `bank-desk-bedrock-proxy`, Mumbai | A few cents at most |
 | Reply drafts: OpenAI gpt-oss-120b, `openai.gpt-oss-120b-1:0` | **Amazon Bedrock**, Mumbai `ap-south-1`, in-Region | Pay per use: a fraction of a rupee per draft, well under US$1 for the whole evaluation |
 
 ```
@@ -18,10 +20,12 @@ Agent's browser
 Vercel: React screens ──HTTPS──► Vercel: FastAPI + DistilBERT (ONNX)
                                    ├──► Neon Postgres
                                    ├──► Hugging Face Hub: model files, downloaded when the backend starts
-                                   └──► Amazon Bedrock in Mumbai: gpt-oss-120b writes the reply drafts
+                                   └──► AWS Lambda in Mumbai: bank-desk-bedrock-proxy (checks our secret)
+                                          └──► Amazon Bedrock in Mumbai: gpt-oss-120b writes the reply drafts
 ```
 
-[aws-runbook.md](aws-runbook.md) describes the full-AWS alternative (Lambda, SageMaker, RDS). We are not using it.
+[aws-runbook.md](aws-runbook.md) describes the full-AWS alternative (the whole backend on Lambda, SageMaker, RDS).
+We are not using it.
 
 Steps marked **AWS STEP** use the AWS account. Agree as a team before doing them.
 
@@ -29,25 +33,37 @@ Steps marked **AWS STEP** use the AWS account. Agree as a team before doing them
 
 ## The course AWS account (checked 10 Dec 2026)
 
-We sign in to the institute's account as IAM users in the group `Students`. Its policy `tapmi-guardrails` sets the rules:
+We sign in to the institute's account as IAM users in the group `Students`. The group's policies set the rules:
 
-- **Mumbai only.** Everything outside ap-south-1 is blocked, except models reached through a cross-region profile
-  started from Mumbai.
+- **Mumbai only** (`tapmi-guardrails`). Everything outside ap-south-1 is blocked, except models reached through a
+  cross-region profile started from Mumbai.
 - **Only these models can be called:** gpt-oss-20b, gpt-oss-120b, Amazon Nova Micro and Lite, Claude Haiku 4.5 and 5.5.
-  All of them answered from Mumbai in a test.
-  - **We use gpt-oss-120b** (`openai.gpt-oss-120b-1:0`): it runs inside Mumbai, it's Active and it's cheap.
-  - Backup, one setting away: Claude Haiku 4.5 through the India profile,
-    `BEDROCK_MODEL_ID=in.anthropic.claude-haiku-4-5-20251001-v1:0`.
-- **Students can't create IAM users, access keys or Bedrock API keys.** So the backend can't get its own key from us.
+  - **We use gpt-oss-120b** (`openai.gpt-oss-120b-1:0`): it runs inside Mumbai, it's Active and it's cheap. It
+    answered every test from CloudShell.
+  - Backup: Claude Haiku 4.5 through the India profile, `in.anthropic.claude-haiku-4-5-20251001-v1:0`. Switching
+    means changing the function's `MODEL_ID`, its role's policy and `BEDROCK_MODEL_ID` together.
+  - Claude Haiku 5.5 answered once, then failed with an AWS Marketplace error. Don't rely on it.
+- **No access keys.** Students can't create IAM users, access keys or Bedrock API keys. And `tapmi-base` blocks
+  everything but your own password and MFA settings when a request has no MFA, which is always the case for an
+  access key.
+- **Lambda functions (in Mumbai) and roles are allowed** (`tapmi-access`). Every new role must carry the faculty's
+  permissions boundary `tapmi/tapmi-boundary` (`tapmi-role-guard`). The Lambda console's "Create a new role" option
+  doesn't add it and is refused, so step 3 creates the role from CloudShell, with the boundary.
+- Small sizes only (`tapmi-limits`), and the faculty's own resources are protected (`tapmi-protect`).
 
-What to ask the faculty for:
+So the backend reaches Bedrock through **one small Lambda function in Mumbai**,
+[bedrock_proxy/lambda_function.py](bedrock_proxy/lambda_function.py). Its role may call gpt-oss-120b and nothing else
+([bedrock-invoke-policy.json](bedrock-invoke-policy.json)), and the function answers only requests that carry our
+secret. No AWS key exists anywhere, and the faculty doesn't need to create anything.
 
-1. **One access key for the project**, for an IAM user limited by [bedrock-user-policy.json](bedrock-user-policy.json)
-   (`bedrock:InvokeModel` on gpt-oss-120b in Mumbai), with the Students guardrails attached. We delete it after the
-   presentation. If they can't issue keys, the backend has to run on AWS Lambda in Mumbai with a role instead.
-2. Optional: a budget alert of about US$5 on the account.
-3. **Bedrock instead of Groq?** The course brief names Groq for the LLM feature. Is Bedrock accepted instead?
+What to ask the faculty:
+
+1. **Bedrock instead of Groq?** The course brief names Groq for the LLM feature. Is Bedrock accepted instead?
    This affects marks. gpt-oss-120b is also one of the models Groq offers.
+2. Optional: a budget alert of about US$5 on the account; students can't create budgets.
+
+When you write, also tell them we run one Lambda function, `bank-desk-bedrock-proxy`, in Mumbai, and that we delete
+it after the presentation.
 
 ---
 
@@ -100,31 +116,94 @@ point of each other), and the Hugging Face repo shows the three model files.
 
 **Done when:** the inbox shows sensible query types and confidence for your test messages.
 
-## Step 3. AWS access (Rahul, with the faculty) · AWS STEP
+## Step 3. Create the Bedrock function in Mumbai (Rahul or Prayas, in CloudShell, about 10 minutes) · AWS STEP
 
-- [ ] Send the faculty the request in [The course AWS account](#the-course-aws-account-checked-10-dec-2026).
+- [ ] Send the faculty the questions in [The course AWS account](#the-course-aws-account-checked-10-dec-2026).
 
-Sign in to the AWS console and switch the region (top right) to **Asia Pacific (Mumbai)**.
-The account is shared with other students: change nothing you didn't create.
+Sign in to the AWS console, switch the region (top right) to **Asia Pacific (Mumbai)** and open **CloudShell**
+(the `>_` icon in the top bar). The account is shared with other students: change nothing you didn't create.
+Paste one block at a time. If a block prints an error, stop and check
+[If something goes wrong](#if-something-goes-wrong) before going on.
 
 - [x] **3a. Try the model.** Done on 10 Dec: gpt-oss-120b answered from CloudShell in Mumbai.
-- [ ] **3b. Key.** Students can't create IAM users or keys in this account, so the faculty creates the user
-      `bank-desk-bedrock` with [bedrock-user-policy.json](bedrock-user-policy.json) and the Students guardrails, and
-      gives us its access key. Share the key privately, never in GitHub or a chat screenshot.
-- [ ] **3c. Budget.** Ask the faculty for a US$5 budget alert; students can't create budgets.
+- [ ] **3b. Names for this session**, and the faculty's boundary, which limits what any role may do:
+  ```bash
+  export AWS_PAGER=""; set +H; cd ~
+  ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+  BOUNDARY=arn:aws:iam::$ACCOUNT:policy/tapmi/tapmi-boundary
+  ROLE=bank-desk-bedrock-proxy-role
+  FN=bank-desk-bedrock-proxy
+  aws iam get-policy-version --policy-arn $BOUNDARY \
+    --version-id $(aws iam get-policy --policy-arn $BOUNDARY --query Policy.DefaultVersionId --output text) \
+    --query PolicyVersion.Document --output json
+  ```
+- [ ] **3c. The function's role.** It may call gpt-oss-120b in Mumbai and write its logs, nothing else.
+      The last command's policy is [bedrock-invoke-policy.json](bedrock-invoke-policy.json).
+  ```bash
+  aws iam create-role --role-name $ROLE --permissions-boundary $BOUNDARY \
+    --assume-role-policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"lambda.amazonaws.com"},"Action":"sts:AssumeRole"}]}' \
+    --query Role.Arn --output text
+  aws iam attach-role-policy --role-name $ROLE \
+    --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+  aws iam put-role-policy --role-name $ROLE --policy-name invoke-gpt-oss-120b \
+    --policy-document '{"Version":"2012-10-17","Statement":[{"Sid":"InvokeGptOss120bOnlyInMumbai","Effect":"Allow","Action":"bedrock:InvokeModel","Resource":"arn:aws:bedrock:ap-south-1::foundation-model/openai.gpt-oss-120b-1:0"}]}'
+  ```
+- [ ] **3d. The function.** In CloudShell: **Actions → Upload file** → pick `infra/bedrock_proxy/lambda_function.py`
+      from your copy of the repo. Then:
+  ```bash
+  sleep 10   # a new role takes a few seconds before Lambda can use it
+  zip -j bedrock-proxy.zip lambda_function.py
+  aws lambda create-function --region ap-south-1 --function-name $FN \
+    --runtime python3.13 --architectures arm64 --handler lambda_function.lambda_handler \
+    --role arn:aws:iam::$ACCOUNT:role/$ROLE --zip-file fileb://bedrock-proxy.zip \
+    --timeout 45 --memory-size 256 \
+    --environment "Variables={PROXY_SECRET=$(openssl rand -hex 32)}" \
+    --query FunctionArn --output text
+  aws lambda wait function-active-v2 --region ap-south-1 --function-name $FN
+  ```
+- [ ] **3e. Its web address.** Anyone can reach the address, but the function answers only requests that carry
+      the secret.
+  ```bash
+  aws lambda create-function-url-config --region ap-south-1 --function-name $FN --auth-type NONE \
+    --query FunctionUrl --output text
+  aws lambda add-permission --region ap-south-1 --function-name $FN --statement-id url-public \
+    --action lambda:InvokeFunctionUrl --principal "*" --function-url-auth-type NONE --output text
+  aws lambda add-permission --region ap-south-1 --function-name $FN --statement-id url-invoke \
+    --action lambda:InvokeFunction --principal "*" --invoked-via-function-url --output text
+  ```
+- [ ] **3f. Test it.** The first answer should contain a reply about the lost card; the second should be
+      `{"error": "missing or wrong x-proxy-secret header"}`.
+  ```bash
+  URL=$(aws lambda get-function-url-config --region ap-south-1 --function-name $FN --query FunctionUrl --output text)
+  SECRET=$(aws lambda get-function-configuration --region ap-south-1 --function-name $FN \
+    --query Environment.Variables.PROXY_SECRET --output text)
+  curl -s "$URL" -H "content-type: application/json" -H "x-proxy-secret: $SECRET" \
+    -d '{"system":[{"text":"You are a polite bank support agent. Reply in plain text, under 40 words."}],"messages":[{"role":"user","content":[{"text":"I lost my card on the bus."}]}]}'
+  echo; curl -s "$URL" -d '{}'; echo
+  ```
+- [ ] **3g. The two values for the backend.** Share them privately, never in GitHub, a chat or a screenshot.
+      In a new CloudShell session, run the `FN=` line of 3b and the `URL=` and `SECRET=` lines of 3f first.
+  ```bash
+  echo "BEDROCK_PROXY_URL=$URL"; echo "BEDROCK_PROXY_SECRET=$SECRET"
+  ```
 
-**Done when:** you have the access key ID (it starts with `AKIA`) and the secret.
+**Done when:** 3f shows a reply, and you have the two lines from 3g.
 
-## Step 4. Test the key on a laptop (Rahul)
+To change the function's code later, upload the new `lambda_function.py`, then:
+```bash
+zip -j bedrock-proxy.zip lambda_function.py
+aws lambda update-function-code --region ap-south-1 --function-name bank-desk-bedrock-proxy --zip-file fileb://bedrock-proxy.zip
+```
 
-- [ ] In `backend/.env`, change `DRAFTER=fake` to `DRAFTER=bedrock` and add the key:
+## Step 4. Test the function from a laptop (Rahul)
+
+- [ ] In `backend/.env`, change `DRAFTER=fake` to `DRAFTER=bedrock` and add the two lines from step 3g:
   ```
   DRAFTER=bedrock
-  BEDROCK_ACCESS_KEY_ID=AKIA...
-  BEDROCK_SECRET_ACCESS_KEY=...
+  BEDROCK_PROXY_URL=https://...lambda-url.ap-south-1.on.aws/
+  BEDROCK_PROXY_SECRET=...
   ```
-  `BEDROCK_REGION` (`ap-south-1`) and `BEDROCK_MODEL_ID` (`openai.gpt-oss-120b-1:0`) already default
-  to the right values.
+  `BEDROCK_MODEL_ID` already defaults to the function's model, `openai.gpt-oss-120b-1:0`.
 - [ ] Restart uvicorn, open a message and click **Draft reply**.
 
 **Done when:** a draft based on the FAQ appears within a few seconds. If you see "The reply draft could not be
@@ -140,17 +219,15 @@ Until then, Vercel's preview of someone else's pull request will show as blocked
 
 - [ ] vercel.com → sign up with GitHub → **Add New… → Project** → import `bank_support_desk`.
 - [ ] Project name `bank-desk-api`. Set **Root Directory** to `backend`. The framework should show **FastAPI**.
-- [ ] Add these Environment Variables before clicking Deploy. Mark the two `BEDROCK_*` keys **Sensitive**.
+- [ ] Add these Environment Variables before clicking Deploy. Mark `BEDROCK_PROXY_SECRET` **Sensitive**.
 
   | Name | Value |
   |---|---|
   | `CLASSIFIER` | `onnx` |
   | `MODEL_REPO` | from step 1, for example `prayas/bank-desk-distilbert-int8` |
   | `DRAFTER` | `bedrock` |
-  | `BEDROCK_REGION` | `ap-south-1` |
-  | `BEDROCK_MODEL_ID` | `openai.gpt-oss-120b-1:0` |
-  | `BEDROCK_ACCESS_KEY_ID` | from step 3 |
-  | `BEDROCK_SECRET_ACCESS_KEY` | from step 3 |
+  | `BEDROCK_PROXY_URL` | from step 3g |
+  | `BEDROCK_PROXY_SECRET` | from step 3g |
   | `CONFIDENCE_THRESHOLD` | `0.5` |
 
 - [ ] **Deploy.** The build should pass. Until the database exists, the backend answers with error 500,
@@ -187,7 +264,7 @@ Until then, Vercel's preview of someone else's pull request will show as blocked
 ## Step 8. Evaluation: BERT vs LLM (Gunjan)
 
 - [ ] Hand-check `eval/data/test_set_154.csv` ([eval/README.md](../eval/README.md), step 1).
-- [ ] With `MODEL_REPO` and the Bedrock key in `backend/.env`:
+- [ ] With `MODEL_REPO` and the two `BEDROCK_PROXY_*` lines in `backend/.env`:
   ```bash
   source backend/.venv/bin/activate
   python -m eval.evaluate --limit 6   # trial run: 6 paid calls
@@ -201,11 +278,18 @@ Until then, Vercel's preview of someone else's pull request will show as blocked
 - [ ] The five process files listed in [docs/README.md](../docs/README.md) are in the repo.
 - [ ] Rehearse the demo on the live link. Record a two-minute screen video as a backup in case the network fails.
 
-## Step 10. After the presentation (Rahul) · AWS STEP
+## Step 10. After the presentation (Rahul or Prayas) · AWS STEP
 
-- [ ] IAM → Users → `bank-desk-bedrock` → Security credentials: deactivate, then delete the access key.
-      Or delete the user.
 - [ ] In `bank-desk-api` on Vercel, set `DRAFTER=fake` and redeploy, so the site keeps working without AWS.
+- [ ] In CloudShell, in Mumbai, delete the function (its web address goes with it), its logs and its role:
+  ```bash
+  aws lambda delete-function --region ap-south-1 --function-name bank-desk-bedrock-proxy
+  aws logs delete-log-group --region ap-south-1 --log-group-name /aws/lambda/bank-desk-bedrock-proxy
+  aws iam delete-role-policy --role-name bank-desk-bedrock-proxy-role --policy-name invoke-gpt-oss-120b
+  aws iam detach-role-policy --role-name bank-desk-bedrock-proxy-role \
+    --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+  aws iam delete-role --role-name bank-desk-bedrock-proxy-role
+  ```
 
 ---
 
@@ -217,10 +301,14 @@ On Vercel, the error details are in the project → **Logs**. On a laptop, look 
 |---|---|---|
 | Error 500, and the Logs say `DATABASE_URL is not set` | The Neon database isn't connected yet | Step 5: Storage → Neon, then redeploy |
 | New messages show **Unclassified** | The model couldn't load | Check `MODEL_REPO` matches the Hugging Face repo, and that the repo is public. The logs say which file failed |
-| "The reply draft could not be written" + `AccessDeniedException` | The key's policy, or a model the faculty doesn't allow | Only gpt-oss-20b/120b, Nova Micro/Lite and Claude Haiku 4.5/5.5 are allowed. Ask the faculty to check the key's policy (step 3b) |
-| "The reply draft could not be written" + `UnrecognizedClientException` | The key is wrong | Paste the key again, with no spaces, then redeploy |
-| "The reply draft could not be written" + `ValidationException` | Wrong model ID or region | `BEDROCK_REGION=ap-south-1`, `BEDROCK_MODEL_ID=openai.gpt-oss-120b-1:0` |
-| "The reply draft could not be written" + `ThrottlingException` or a timeout | Too many calls at once, or a slow answer | Wait a few seconds and click **Draft reply** again |
+| "The reply draft could not be written", and the Logs say `HTTP 403: {"error": "missing or wrong x-proxy-secret header"}` | `BEDROCK_PROXY_SECRET` doesn't match the function's secret | Copy it again from step 3g, with no spaces, then redeploy |
+| ... `HTTP 403: {"Message":"Forbidden"}` | The function's web address lacks its two permissions | Run the two `add-permission` commands of step 3e |
+| ... `HTTP 502: AccessDeniedException` | The role may not call this model, or the faculty's boundary blocks it | Check step 3c ran without errors. Show the team the boundary printed in step 3b |
+| ... `HTTP 400: this function only calls ...` | `BEDROCK_MODEL_ID` names another model than the function's | Delete `BEDROCK_MODEL_ID`, so it defaults to gpt-oss-120b |
+| ... `HTTP 502: ThrottlingException`, `HTTP 504` or a timeout | Too many calls at once, or a slow answer | Wait a few seconds and click **Draft reply** again |
+| Step 3c: `create-role` fails with "explicit deny in ... tapmi-role-guard" | The role was made without the faculty's boundary | Use the command exactly as written: it includes `--permissions-boundary` |
+| Step 3d: "The role defined for the function cannot be assumed by Lambda" | The new role isn't usable yet | Wait 30 seconds and run the `create-function` command again |
+| Step 3e: `Unknown options: --invoked-via-function-url` | CloudShell's AWS CLI is older than this option | `aws lambda delete-function-url-config --region ap-south-1 --function-name $FN`, then in the console: Lambda → `bank-desk-bedrock-proxy` → Configuration → Function URL → Create function URL → Auth type **NONE** → Save. The console adds both permissions |
 | The site says "Failed to fetch" and the browser console mentions CORS | `CORS_ORIGINS` doesn't match the site address | Step 6: exact address, `https://`, no `/` at the end, then redeploy the backend |
 | Vercel says a deployment was **blocked** | A commit on a private repo isn't Gunjan's | Merge with "Create a merge commit", or make the repo public |
 
@@ -233,9 +321,10 @@ On Vercel, the error details are in the project → **Logs**. On a laptop, look 
 | `ONNX_MODEL_DIR` | `.env` only, optional | A local model folder to use before downloading. Default `../model/artifacts/onnx-int8` |
 | `HF_TOKEN` | Optional | Only if the Hugging Face repo is private (read token) |
 | `DRAFTER` | Vercel, `.env` | `bedrock` (`fake` = a template reply, no AWS) |
-| `BEDROCK_ACCESS_KEY_ID`, `BEDROCK_SECRET_ACCESS_KEY` | Vercel (Sensitive), `.env` | From step 3 |
-| `BEDROCK_REGION` | Optional | Default `ap-south-1` (Mumbai) |
-| `BEDROCK_MODEL_ID` | Optional | Default `openai.gpt-oss-120b-1:0` |
+| `BEDROCK_PROXY_URL`, `BEDROCK_PROXY_SECRET` | Vercel (the secret Sensitive), `.env` | From step 3g |
+| `BEDROCK_MODEL_ID` | Optional | Default `openai.gpt-oss-120b-1:0`, the function's model. Leave it unset |
+| `BEDROCK_ACCESS_KEY_ID`, `BEDROCK_SECRET_ACCESS_KEY`, `BEDROCK_REGION` | Not used | Only if someone gives us an access key instead; then leave `BEDROCK_PROXY_URL` empty. Its IAM user must not be in `Students`, whose MFA rule blocks access keys |
+| `PROXY_SECRET`, `MODEL_ID` | The Lambda function's own variables | Set in step 3d. `MODEL_ID` defaults to `openai.gpt-oss-120b-1:0` |
 | `CONFIDENCE_THRESHOLD` | Optional | Default `0.5`. Below this, a message is flagged for a person to check |
 | `DATABASE_URL` | Vercel, set by Neon | Leave it to Neon. Locally, no value means SQLite in `backend/local.db` |
 | `CORS_ORIGINS` | Vercel | The frontend's address. Default `http://localhost:5173` |

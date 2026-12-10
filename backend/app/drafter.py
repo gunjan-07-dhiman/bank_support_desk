@@ -74,8 +74,8 @@ class BedrockDrafter:
             import boto3
             from botocore.config import Config
 
-            # On Vercel the key comes from BEDROCK_ACCESS_KEY_ID / BEDROCK_SECRET_ACCESS_KEY, passed
-            # here explicitly so it never mixes with the AWS_* variables Vercel or Neon set.
+            # A key, if we're ever given one, comes from BEDROCK_ACCESS_KEY_ID / BEDROCK_SECRET_ACCESS_KEY,
+            # passed here explicitly so it never mixes with the AWS_* variables Vercel or Neon set.
             # Without them boto3 looks as usual (`aws configure` on a laptop, an IAM role on AWS).
             keys = {"aws_access_key_id": access_key_id, "aws_secret_access_key": secret_access_key}
             # One attempt with a 40 s limit, so a slow answer becomes a clear error message.

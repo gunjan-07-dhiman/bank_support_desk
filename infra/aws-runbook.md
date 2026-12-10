@@ -1,8 +1,8 @@
 # AWS runbook: every AWS step, in order
 
 > **Not used.** We deploy with the minimal-AWS setup in [deploy.md](deploy.md): Vercel, Neon, Hugging Face,
-> and only Amazon Bedrock from AWS. This file is the full-AWS alternative (Lambda, SageMaker, RDS), kept for
-> reference.
+> and from AWS only Bedrock, reached through one small Lambda function. This file is the full-AWS alternative
+> (the whole backend on Lambda, SageMaker, RDS), kept for reference.
 
 Everything outside this file runs on a laptop with no AWS at all (`CLASSIFIER=fake`, `DRAFTER=fake`).
 The steps below are the only ones that touch AWS. **Each one creates resources in the teacher's

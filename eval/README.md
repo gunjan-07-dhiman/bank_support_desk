@@ -13,7 +13,7 @@
    source backend/.venv/bin/activate
    python -m eval.evaluate --llm none
    ```
-3. **Run BERT and the LLM.** This needs the Bedrock key in `backend/.env` (`infra/deploy.md`, step 4):
+3. **Run BERT and the LLM.** This needs the two `BEDROCK_PROXY_*` lines in `backend/.env` (`infra/deploy.md`, step 4):
    ```bash
    python -m eval.evaluate --limit 6   # trial run: 6 paid calls, a fraction of a US cent
    python -m eval.evaluate             # all 154 messages
