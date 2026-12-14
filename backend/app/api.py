@@ -1,14 +1,14 @@
 """FastAPI backend: the endpoints the React screens call.
 
-GET    /api/health                     is the backend up, which model/LLM is in use
-GET    /api/labels                     the 77 query types (for the "change type" menu)
-POST   /api/messages                   new customer message → sorted and saved
-GET    /api/messages?status=open       the inbox, newest first
-GET    /api/messages/{id}              one message, its reply and its FAQ entries
-PATCH  /api/messages/{id}              agent corrects the query type
-POST   /api/messages/{id}/draft        LLM drafts a reply (cached)
-POST   /api/messages/{id}/reply        agent sends the edited reply → status "replied"
-GET    /api/stats/daily                messages per type per day (stretch page)
+GET   /api/health                 is the backend up, which model/LLM is in use
+GET   /api/labels                 the 77 query types (for the "change type" menu)
+POST  /api/messages               new customer message → sorted and saved
+GET   /api/messages?status=open   the inbox, newest first
+GET   /api/messages/{id}          one message, its reply and its FAQ entries
+PATCH /api/messages/{id}          agent corrects the query type
+POST  /api/messages/{id}/draft    LLM drafts a reply (cached)
+POST  /api/messages/{id}/reply    agent sends the edited reply → status "replied"
+GET   /api/stats/daily            messages per type per day (stretch page)
 """
 
 import logging
@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 from .classifier import Classifier, Prediction, build_classifier
 from .config import Settings, get_settings
 from .db import Message, Reply, make_session_factory, utcnow
-from .drafter import Drafter, build_draft_prompt, build_drafter, cached_complete
+from .drafter import Drafter, build_draft_prompt, build_drafter, cached_complete, plain_text
 from .faq import entries_for_label, faq_from_db, seed_faq
 from .labels import LABEL_SET, LABELS, UNCLASSIFIED
 
@@ -34,6 +34,7 @@ CleanText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1
 
 
 # ---------- request and response shapes ----------
+
 
 class MessageIn(BaseModel):
     text: CleanText
@@ -99,6 +100,7 @@ def to_out(m: Message) -> MessageOut:
 
 
 # ---------- the app ----------
+
 
 def create_app(
     settings: Settings | None = None,
@@ -199,9 +201,13 @@ def create_app(
     def draft_reply(message_id: int, request: Request, session: SessionDep) -> DraftOut:
         message = get_message(session, message_id)
         faq = entries_for_label(faq_from_db(session), message.predicted_label)
-        system, prompt = build_draft_prompt(message.text, message.predicted_label, faq)
+        # A flagged message gets a "please tell us more" draft, not an answer from the guessed type.
+        system, prompt = build_draft_prompt(message.text, message.predicted_label, faq,
+                                            needs_review=message.needs_review)
         try:
             text, cached = cached_complete(session, request.app.state.drafter, system, prompt)
+            # The reply box is plain text, so strip any Markdown the model wrote.
+            text = plain_text(text)
         except Exception as exc:  # Bedrock down, throttled or not allowed
             # The real error (it can contain account IDs and ARNs) goes to the log, not the browser.
             logger.exception("LLM draft failed for message %s", message_id)
