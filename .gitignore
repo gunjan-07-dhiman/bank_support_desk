@@ -231,3 +231,4 @@ model.tar.gz
 local.db
 .claude/settings.local.json
 .vercel
+.DS_Store
