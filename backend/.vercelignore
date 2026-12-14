@@ -1,0 +1,6 @@
+# Kept out of the Vercel deployment (secrets, local files, tests).
+.env
+.venv
+local.db
+tests
+__pycache__

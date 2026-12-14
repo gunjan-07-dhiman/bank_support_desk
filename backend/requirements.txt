@@ -1,0 +1,12 @@
+# Runtime packages for the backend (Vercel installs these; so does the Lambda image of option C).
+# Pinned to the versions the tests passed with, so a deploy gets the same code we tested.
+fastapi==0.165.2
+sqlalchemy==2.1.10
+psycopg[binary]==3.3.10
+boto3==1.44.20
+# The BERT model inside the backend: no torch or transformers at serving time.
+onnxruntime==1.32.0
+tokenizers==0.23.3
+numpy==2.4.6
+# Only for the AWS Lambda option (option C); Vercel does not use it.
+mangum==0.22.0

@@ -1,0 +1,110 @@
+[
+  {
+    "group": "card_delivery",
+    "labels": ["card_arrival", "card_delivery_estimate", "order_physical_card", "get_physical_card", "getting_spare_card"],
+    "question": "When will my card arrive, and how do I order a new or extra card?",
+    "answer": "New cards are posted within 2 working days of ordering and usually arrive within 5 to 7 working days. You can follow the delivery in the app under Cards > Track card. To order a physical or spare card, go to Cards > Order card. If your card has not arrived after 10 working days, reply to this message and we will cancel it and send a new one free of charge."
+  },
+  {
+    "group": "card_activation",
+    "labels": ["activate_my_card", "card_linking", "card_about_to_expire"],
+    "question": "How do I activate or link my card, and what happens when it is about to expire?",
+    "answer": "To activate your card, open the app, go to Cards and tap Activate, then enter the 6-digit code printed on the letter that came with it. To link a card you already hold, choose Cards > Link a card. We send a replacement automatically about 30 days before your card expires; your card number stays the same."
+  },
+  {
+    "group": "card_not_working",
+    "labels": ["card_not_working", "contactless_not_working", "card_acceptance", "declined_card_payment", "card_swallowed"],
+    "question": "Why is my card not working or being declined?",
+    "answer": "Payments are usually declined because of a low balance, a blocked card, a spending limit or a shop that does not accept our card. Check Cards > Card controls in the app to make sure the card and contactless are switched on. Contactless can also ask for your PIN after several taps in a row. If an ATM kept your card, freeze it in the app and order a replacement."
+  },
+  {
+    "group": "lost_or_compromised",
+    "labels": ["lost_or_stolen_card", "compromised_card", "lost_or_stolen_phone"],
+    "question": "My card or phone was lost, stolen or used by someone else. What should I do?",
+    "answer": "Freeze your card straight away in the app under Cards > Freeze. If you cannot reach the app because your phone was lost, sign in on the website or call our 24-hour card line. We will cancel the card and send a new one. Any payment you did not make will be investigated, and you will not lose money for fraud you reported promptly."
+  },
+  {
+    "group": "pin_and_passcode",
+    "labels": ["change_pin", "pin_blocked", "passcode_forgotten"],
+    "question": "How do I change or unblock my PIN, or reset my app passcode?",
+    "answer": "You can view or change your PIN in the app under Cards > Show PIN. After three wrong PIN attempts the PIN is blocked; unblock it at any of our ATMs with the correct PIN or contact us. To reset your app passcode, tap Forgot passcode on the sign-in screen and confirm your identity."
+  },
+  {
+    "group": "virtual_cards",
+    "labels": ["getting_virtual_card", "get_disposable_virtual_card", "disposable_card_limits", "virtual_card_not_working"],
+    "question": "How do virtual and disposable cards work?",
+    "answer": "Create a virtual card in the app under Cards > New virtual card; it is ready to use online immediately. Disposable virtual cards change their number after every payment, which makes them safer for one-off shopping. You can hold up to 5 disposable cards a day. If a virtual card is declined, check it is not frozen and that the shop accepts virtual cards."
+  },
+  {
+    "group": "unrecognised_payments",
+    "labels": ["card_payment_not_recognised", "direct_debit_payment_not_recognised", "cash_withdrawal_not_recognised", "transaction_charged_twice", "extra_charge_on_statement"],
+    "question": "There is a payment, withdrawal or charge on my account I do not recognise.",
+    "answer": "First check the merchant name in the app: shops sometimes use a different trading name. Payments shown twice are often a temporary hold and a final payment, and the hold drops off within a few days. If you still do not recognise it, freeze your card and tap Report a problem on the transaction; we will investigate and keep you updated."
+  },
+  {
+    "group": "pending_and_reverted",
+    "labels": ["pending_card_payment", "reverted_card_payment?", "pending_cash_withdrawal"],
+    "question": "Why is my card payment or cash withdrawal still pending, or why was it reversed?",
+    "answer": "A payment stays pending until the shop or ATM confirms it, which usually takes 1 to 3 working days and can take up to 7. If the shop never confirms it, the money returns to your balance automatically; this shows as a reverted payment. You do not need to do anything."
+  },
+  {
+    "group": "refunds",
+    "labels": ["request_refund", "Refund_not_showing_up"],
+    "question": "How do I get a refund, and why has my refund not appeared?",
+    "answer": "Refunds are started by the shop, so please ask the merchant first. Once they send it, a refund usually reaches your account within 5 working days, sometimes up to 15. If it has been longer, send us the merchant's refund confirmation and we will follow it up."
+  },
+  {
+    "group": "fees",
+    "labels": ["card_payment_fee_charged", "cash_withdrawal_charge", "transfer_fee_charged", "top_up_by_bank_transfer_charge", "top_up_by_card_charge", "exchange_charge"],
+    "question": "Why was I charged a fee?",
+    "answer": "Fees depend on your plan. The usual ones are: cash withdrawals above your free monthly allowance, some international transfers, top-ups made with certain cards, and currency exchange outside market hours. Every fee is listed in the app under Account > Plan and fees. If a fee looks wrong, reply with the date and amount and we will check it."
+  },
+  {
+    "group": "exchange_rates",
+    "labels": ["exchange_rate", "card_payment_wrong_exchange_rate", "wrong_exchange_rate_for_cash_withdrawal", "exchange_via_app", "fiat_currency_support"],
+    "question": "What exchange rate do you use, and how do I exchange money?",
+    "answer": "We use the card network's exchange rate on the day the payment is processed, which can differ from the rate on the day you paid. You can exchange between supported currencies in the app under Accounts > Exchange and see the rate before you confirm."
+  },
+  {
+    "group": "cash_and_atm",
+    "labels": ["atm_support", "wrong_amount_of_cash_received", "declined_cash_withdrawal"],
+    "question": "I have a problem with an ATM or a cash withdrawal.",
+    "answer": "You can use our card at any ATM showing the card network's logo. If a withdrawal was declined, check your balance, daily cash limit and that the card is not frozen. If the ATM gave you the wrong amount, report it from the transaction in the app within 30 days and we will raise it with the ATM operator."
+  },
+  {
+    "group": "top_ups",
+    "labels": ["automatic_top_up", "topping_up_by_card", "top_up_by_cash_or_cheque", "top_up_limits", "pending_top_up", "top_up_failed", "top_up_reverted", "verify_top_up"],
+    "question": "How do top-ups work, and why did my top-up fail or not arrive?",
+    "answer": "You can top up by card, bank transfer or automatic top-up (Accounts > Auto top-up). Card top-ups arrive instantly; bank transfers can take up to 1 working day. Cash and cheques cannot be used to top up. A top-up can fail or be reversed if your card issuer declines it or if it needs a quick check; you may be asked to confirm the top-up card with a small verification payment."
+  },
+  {
+    "group": "sending_transfers",
+    "labels": ["cancel_transfer", "transfer_timing", "pending_transfer", "failed_transfer", "declined_transfer", "transfer_not_received_by_recipient", "beneficiary_not_allowed"],
+    "question": "My transfer is pending, failed, was declined or has not reached the recipient.",
+    "answer": "Transfers within the country usually arrive within 2 hours; international transfers can take 1 to 5 working days. A transfer can be cancelled while it still shows as pending. Transfers fail or are declined when the recipient's details are wrong, the recipient's bank rejects them or a security check is needed. Please check the recipient's details in the app and send us the transfer reference if it has not arrived."
+  },
+  {
+    "group": "receiving_money",
+    "labels": ["receiving_money", "transfer_into_account", "balance_not_updated_after_bank_transfer", "balance_not_updated_after_cheque_or_cash_deposit"],
+    "question": "How do I receive money, and why has my balance not updated?",
+    "answer": "Share the account number and IFSC code shown under Accounts > Account details. Incoming transfers usually appear within 2 hours, but can take up to 1 working day depending on the sender's bank. Cheque and cash deposits can take up to 3 working days to show. If it has been longer, ask the sender for the transfer reference and send it to us."
+  },
+  {
+    "group": "identity_checks",
+    "labels": ["verify_my_identity", "why_verify_identity", "unable_to_verify_identity", "verify_source_of_funds"],
+    "question": "Why do I need to verify my identity, and what if it does not work?",
+    "answer": "Know Your Customer (KYC) rules require us to confirm who our customers are and, sometimes, where money comes from. Verify in the app under Profile > Verify identity using a valid photo ID and a selfie. Make sure the photo is clear, not cropped and the ID is not expired. If verification keeps failing, reply and an agent will check it by hand."
+  },
+  {
+    "group": "account_details",
+    "labels": ["edit_personal_details", "age_limit", "terminate_account"],
+    "question": "How do I change my details or close my account, and who can open one?",
+    "answer": "You can change your address, phone number and email under Profile > Personal details; a name change needs a document. You must be 18 or older to open an account. To close your account, move your balance out first, then choose Profile > Close account."
+  },
+  {
+    "group": "supported_cards_countries",
+    "labels": ["supported_cards_and_currencies", "visa_or_mastercard", "country_support", "apple_pay_or_google_pay"],
+    "question": "Which cards, currencies, countries and phone wallets do you support?",
+    "answer": "Our cards work worldwide wherever the card network is accepted. You can hold and exchange the currencies listed in the app under Accounts > Currencies. Add your card to Apple Pay or Google Pay from Cards > Add to wallet. Accounts can be opened by residents of the countries listed on our website."
+  }
+]
